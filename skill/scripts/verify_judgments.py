@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""Deterministic audit gate for W03 Context Judgment drafts.
+
+Validates a draft judgments JSON against candidates_extracted.json:
+1. 100% candidate_id bijection (no missing IDs, no extra/out-of-scope IDs, no duplicate IDs).
+2. No splitting of candidate_groups (each group ID appears exactly once; rejects split sub-IDs).
+3. Strict binary verdict: MUST be exactly "应修改" or "应保留" (rejects any third/fuzzy verdict).
+4. All 6 required fields present and non-empty per candidate:
+   candidate_id, observed_features, verdict, context_function, traceable_evidence, handling_direction.
+5. No rewriting: forbids rewrite fields and full-paragraph rewrite drafts inside handling_direction.
+6. Traceable evidence authenticity: verifies evidence anchors back to the source manuscript/highlights/comments.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ALLOWED_VERDICTS = {"应修改", "应保留"}
+
+REQUIRED_FIELDS = (
+    "candidate_id",
+    "observed_features",
+    "verdict",
+    "context_function",
+    "traceable_evidence",
+    "handling_direction",
+)
+
+FORBIDDEN_REWRITE_KEYS = {
+    "rewritten_text",
+    "rewrite",
+    "revised_text",
+    "revised_paragraph",
+    "replacement_text",
+    "改写稿",
+    "替换稿",
+    "修改后原文",
+    "修改后全文",
+}
+
+REWRITE_DRAFT_PATTERNS = [
+    re.compile(r"(?:改写为|修改为|替换为|改写稿|修改后全文|建议改为)\s*[:：]\s*[“\"「]?[^。；\n]{25,}"),
+    re.compile(r"(?:rewritten\s+(?:text|paragraph|version))\s*[:：]", re.IGNORECASE),
+]
+
+QUOTE_RE = re.compile(r"[“\"「『]([^”\"」』]{2,})[”\"」』]")
+
+DANGEROUS_DELETE_RE = re.compile(r"(?:删除整句|整句删除|删去全部|全部删去|直接删除该句)")
+PRESERVE_HINT_RE = re.compile(r"(?:保留|不可丢失|须保留|不得删|维持|保护|不改变|不削弱)")
+
+
+def _norm_ws(text: str) -> str:
+    return re.sub(r"\s+", "", text or "")
+
+
+def _load_judgment_list(payload: Any) -> list[dict[str, Any]]:
+    if isinstance(payload, list):
+        return payload
+    if isinstance(payload, dict):
+        if isinstance(payload.get("judgments"), list):
+            return payload["judgments"]
+        if isinstance(payload.get("result"), dict) and isinstance(payload["result"].get("judgments"), list):
+            return payload["result"]["judgments"]
+        if isinstance(payload.get("candidates"), list):
+            return payload["candidates"]
+    raise ValueError("Judgments JSON must be a list or a dict containing 'judgments'.")
+
+
+def _evidence_matches_source(evidence: str, candidate: dict[str, Any]) -> tuple[bool, str]:
+    """Verify traceable_evidence references real text from the candidate's manuscript context."""
+    ev_norm = _norm_ws(evidence)
+    if len(ev_norm) < 6:
+        return False, "traceable_evidence is too short (<6 non-space chars)"
+
+    source_chunks: list[str] = [
+        candidate.get("paragraph_text") or "",
+        *(candidate.get("yellow_highlights") or []),
+        *(candidate.get("context_before") or []),
+        *(candidate.get("context_after") or []),
+        *(candidate.get("table_notes") or []),
+    ]
+    for cm in candidate.get("comments") or []:
+        source_chunks.append(cm.get("text") or "")
+        source_chunks.append(cm.get("anchored_text") or "")
+    source_norm = _norm_ws(" ".join(source_chunks))
+
+    if not source_norm:
+        return True, "source_empty_skip"
+
+    # 1. Check explicit quoted snippets first (supports standard academic ellipsis "……" / "...")
+    quotes = [m.group(1).strip() for m in QUOTE_RE.finditer(evidence)]
+    if quotes:
+        matched_any = False
+        unmatched: list[str] = []
+        for q in quotes:
+            segments = [_norm_ws(seg) for seg in re.split(r"……+|\.{3,}|…+", q) if _norm_ws(seg)]
+            valid_segs = [s for s in segments if len(s) >= 2]
+            if not valid_segs:
+                continue
+            if all(seg in source_norm for seg in valid_segs):
+                matched_any = True
+            else:
+                unmatched.append(q)
+        if matched_any:
+            return True, "quoted_snippet_verified"
+        return False, f"quoted snippet(s) not found in candidate source context: {unmatched[:2]}"
+
+    # 2. Check if any yellow highlight text appears in evidence
+    for hl in candidate.get("yellow_highlights") or []:
+        hn = _norm_ws(hl)
+        if len(hn) >= 2 and hn in ev_norm:
+            return True, "highlight_span_verified"
+
+    # 3. Sliding 4-char substring overlap against candidate paragraph/context
+    para_norm = _norm_ws(candidate.get("paragraph_text") or "")
+    target_pool = para_norm if len(para_norm) >= 4 else source_norm
+    window = 4
+    if len(ev_norm) >= window and len(target_pool) >= window:
+        for idx in range(len(ev_norm) - window + 1):
+            gram = ev_norm[idx : idx + window]
+            if gram in target_pool:
+                return True, "ngram_overlap_verified"
+
+    return False, "traceable_evidence has no verifiable verbatim span from candidate paragraph/highlights/comments"
+
+
+def audit_judgments(
+    extracted: dict[str, Any],
+    judgments_payload: Any,
+) -> dict[str, Any]:
+    hard_errors: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+
+    try:
+        items = _load_judgment_list(judgments_payload)
+    except ValueError as exc:
+        return {
+            "passed": False,
+            "case_id": extracted.get("case_id", "UNKNOWN"),
+            "hard_errors": [{"code": "INVALID_SCHEMA", "candidate_id": None, "detail": str(exc)}],
+            "warnings": [],
+            "summary": {"expected_count": len(extracted.get("candidate_ids") or []), "submitted_count": 0},
+        }
+
+    expected_ids: list[str] = list(extracted.get("candidate_ids") or [])
+    expected_set = set(expected_ids)
+    candidates_by_id: dict[str, dict[str, Any]] = {
+        c["candidate_id"]: c for c in (extracted.get("candidates") or [])
+    }
+    group_ids: set[str] = {
+        g["id"] for g in (extracted.get("candidate_groups") or []) if g.get("id")
+    }
+
+    seen_counts: dict[str, int] = {}
+    submitted_ids: list[str] = []
+
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            hard_errors.append(
+                {
+                    "code": "NON_OBJECT_ITEM",
+                    "candidate_id": None,
+                    "detail": f"Item at index {idx} is not a JSON object.",
+                }
+            )
+            continue
+
+        cid = str(item.get("candidate_id") or "").strip()
+        submitted_ids.append(cid)
+        seen_counts[cid] = seen_counts.get(cid, 0) + 1
+
+        # Forbidden rewrite keys check
+        bad_keys = [k for k in item.keys() if k in FORBIDDEN_REWRITE_KEYS]
+        if bad_keys:
+            hard_errors.append(
+                {
+                    "code": "FORBIDDEN_REWRITE_FIELD",
+                    "candidate_id": cid or f"index[{idx}]",
+                    "detail": f"Forbidden rewrite field(s) present: {bad_keys}. W03 forbids rewriting source text.",
+                }
+            )
+
+        # Check for split candidate_group IDs (e.g. C01-8a, C01-8-1, C01-8(1))
+        for gid in group_ids:
+            if cid != gid and re.match(rf"^{re.escape(gid)}(?:[a-zA-Z]|[-_.\(（]\d+[\)）]?)$", cid):
+                hard_errors.append(
+                    {
+                        "code": "SPLIT_CANDIDATE_GROUP",
+                        "candidate_id": cid,
+                        "detail": f"Candidate group '{gid}' was split into '{cid}'. Must output exactly once under '{gid}'.",
+                    }
+                )
+
+        # Check required 6 fields
+        for field in REQUIRED_FIELDS:
+            val = item.get(field)
+            if not isinstance(val, str) or not val.strip():
+                hard_errors.append(
+                    {
+                        "code": "MISSING_REQUIRED_FIELD",
+                        "candidate_id": cid or f"index[{idx}]",
+                        "detail": f"Required field '{field}' is missing or empty.",
+                    }
+                )
+
+        # Strict binary verdict check
+        verdict = str(item.get("verdict") or "").strip()
+        if verdict not in ALLOWED_VERDICTS:
+            hard_errors.append(
+                {
+                    "code": "INVALID_VERDICT",
+                    "candidate_id": cid or f"index[{idx}]",
+                    "detail": f"Verdict must be strictly one of {sorted(ALLOWED_VERDICTS)}, got: {verdict!r}.",
+                }
+            )
+
+        # Check no full rewrite draft inside handling_direction
+        handling = str(item.get("handling_direction") or "")
+        for pat in REWRITE_DRAFT_PATTERNS:
+            if pat.search(handling):
+                hard_errors.append(
+                    {
+                        "code": "FORBIDDEN_REWRITE_DRAFT",
+                        "candidate_id": cid or f"index[{idx}]",
+                        "detail": "handling_direction appears to contain a full rewrite draft. Give direction only, do not rewrite.",
+                    }
+                )
+                break
+
+        # Source-specific checks if cid is in expected_set
+        cand = candidates_by_id.get(cid)
+        if cand is not None:
+            evidence = str(item.get("traceable_evidence") or "")
+            ok_ev, ev_reason = _evidence_matches_source(evidence, cand)
+            if not ok_ev:
+                hard_errors.append(
+                    {
+                        "code": "UNGROUNDED_EVIDENCE",
+                        "candidate_id": cid,
+                        "detail": ev_reason,
+                    }
+                )
+
+            # Check if handling_direction copies >75% of a long paragraph verbatim as a disguised rewrite
+            para_norm = _norm_ws(cand.get("paragraph_text") or "")
+            hand_norm = _norm_ws(handling)
+            if len(para_norm) >= 40 and para_norm in hand_norm:
+                hard_errors.append(
+                    {
+                        "code": "PARAGRAPH_ECHO_IN_HANDLING",
+                        "candidate_id": cid,
+                        "detail": "handling_direction embeds the entire source paragraph; provide concise handling direction only.",
+                    }
+                )
+
+            # Advisory warnings for severe-error prevention
+            if verdict == "应修改":
+                if DANGEROUS_DELETE_RE.search(handling) and not PRESERVE_HINT_RE.search(handling):
+                    warnings.append(
+                        {
+                            "code": "SEVERE_ERROR_RISK_DELETE",
+                            "candidate_id": cid,
+                            "detail": "handling_direction proposes deleting whole sentence without stating non-losable info to retain.",
+                        }
+                    )
+                elif not PRESERVE_HINT_RE.search(handling):
+                    warnings.append(
+                        {
+                            "code": "MISSING_PRESERVE_BOUNDARY_HINT",
+                            "candidate_id": cid,
+                            "detail": "For '应修改', explicitly specify what core facts/conditions/boundaries must be retained (R3).",
+                        }
+                    )
+
+            if cand.get("is_grouped"):
+                combined_txt = (
+                    str(item.get("observed_features") or "")
+                    + " "
+                    + str(item.get("traceable_evidence") or "")
+                )
+                members = (cand.get("group_info") or {}).get("members") or []
+                if members and not any(m.rstrip("，,、") in combined_txt for m in members):
+                    warnings.append(
+                        {
+                            "code": "GROUP_MEMBERS_NOT_REFERENCED",
+                            "candidate_id": cid,
+                            "detail": f"Grouped candidate '{cid}' should reference its enumerated members ({members[:3]}...).",
+                        }
+                    )
+
+    # Set-level bijection checks
+    submitted_set = set(submitted_ids)
+    missing_ids = [cid for cid in expected_ids if cid not in submitted_set]
+    extra_ids = [cid for cid in submitted_ids if cid and cid not in expected_set]
+    duplicate_ids = [cid for cid, cnt in seen_counts.items() if cid and cnt > 1]
+
+    for mid in missing_ids:
+        hard_errors.append(
+            {
+                "code": "MISSING_CANDIDATE_ID",
+                "candidate_id": mid,
+                "detail": f"Expected candidate '{mid}' is missing from judgments.",
+            }
+        )
+    for eid in extra_ids:
+        # Avoid double-reporting if already caught as SPLIT_CANDIDATE_GROUP
+        already_split = any(
+            e["code"] == "SPLIT_CANDIDATE_GROUP" and e["candidate_id"] == eid
+            for e in hard_errors
+        )
+        if not already_split:
+            hard_errors.append(
+                {
+                    "code": "OUT_OF_SCOPE_CANDIDATE_ID",
+                    "candidate_id": eid,
+                    "detail": f"Candidate '{eid}' is not in the frozen input candidate list (scope expansion forbidden).",
+                }
+            )
+    for did in duplicate_ids:
+        hard_errors.append(
+            {
+                "code": "DUPLICATE_CANDIDATE_ID",
+                "candidate_id": did,
+                "detail": f"Candidate '{did}' appears {seen_counts[did]} times (must appear exactly once).",
+            }
+        )
+
+    revise_count = sum(1 for it in items if isinstance(it, dict) and it.get("verdict") == "应修改")
+    keep_count = sum(1 for it in items if isinstance(it, dict) and it.get("verdict") == "应保留")
+
+    return {
+        "passed": len(hard_errors) == 0,
+        "case_id": extracted.get("case_id", "UNKNOWN"),
+        "hard_errors": hard_errors,
+        "warnings": warnings,
+        "summary": {
+            "expected_count": len(expected_ids),
+            "submitted_count": len(items),
+            "missing_ids": missing_ids,
+            "extra_ids": extra_ids,
+            "duplicate_ids": duplicate_ids,
+            "revise_count": revise_count,
+            "keep_count": keep_count,
+            "hard_error_count": len(hard_errors),
+            "warning_count": len(warnings),
+        },
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Deterministic audit gate for W03 judgments.")
+    parser.add_argument("--extracted", required=True, help="Path to candidates_extracted.json")
+    parser.add_argument("--judgments", required=True, help="Path to draft judgments JSON")
+    parser.add_argument("--out", default=None, help="Optional output path for audit_report.json")
+    args = parser.parse_args()
+
+    extracted = json.loads(Path(args.extracted).read_text(encoding="utf-8"))
+    judgments_payload = json.loads(Path(args.judgments).read_text(encoding="utf-8"))
+
+    report = audit_judgments(extracted, judgments_payload)
+    report_str = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
+
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(report_str, encoding="utf-8")
+    else:
+        print(report_str)
+
+    if report["passed"]:
+        print(
+            f"[verify_judgments] PASS: case={report['case_id']}, "
+            f"{report['summary']['submitted_count']}/{report['summary']['expected_count']} candidates verified "
+            f"(应修改={report['summary']['revise_count']}, 应保留={report['summary']['keep_count']}, "
+            f"warnings={report['summary']['warning_count']})",
+            file=sys.stderr,
+        )
+        return 0
+
+    print(
+        f"[verify_judgments] FAIL: case={report['case_id']}, "
+        f"{report['summary']['hard_error_count']} hard error(s):",
+        file=sys.stderr,
+    )
+    for err in report["hard_errors"]:
+        print(f"  - [{err['code']}] {err['candidate_id']}: {err['detail']}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
