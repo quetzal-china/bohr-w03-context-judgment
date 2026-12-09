@@ -53,9 +53,62 @@ QUOTE_RE = re.compile(r"[“\"「『]([^”\"」』]{2,})[”\"」』]")
 DANGEROUS_DELETE_RE = re.compile(r"(?:删除整句|整句删除|删去全部|全部删去|直接删除该句)")
 PRESERVE_HINT_RE = re.compile(r"(?:保留|不可丢失|须保留|不得删|维持|保护|不改变|不削弱)")
 
+SHALLOW_PLACEHOLDER_SET = {
+    "n/a",
+    "na",
+    "none",
+    "null",
+    "tbd",
+    "todo",
+    "无",
+    "暂无",
+    "略",
+    "见原文",
+    "见上",
+    "见上文",
+    "见前文",
+    "同上",
+    "如原文所示",
+    "详见原文",
+    "待补充",
+    "待定",
+    "无特殊功能",
+    "按原稿处理",
+    "保持不变",
+    "删除",
+    "修改",
+    "保留",
+}
+
+SUBSTANTIVE_FIELDS = ("context_function", "traceable_evidence", "handling_direction")
+GROUP_SCOPE_CUE_RE = re.compile(
+    r"(?:至|……|\.{3}|等[五六四三多]?[项处条个]?|全部|各项|多项|多处|整体|枚举|分组|并列|序数|五[条项处个]|六[条项处个]|四[条项处个])"
+)
+
 
 def _norm_ws(text: str) -> str:
     return re.sub(r"\s+", "", text or "")
+
+
+def _is_shallow_or_placeholder(text: str) -> tuple[bool, str]:
+    raw = (text or "").strip()
+    low = re.sub(r"[\s。；;，,.:：!！?？\-—()（）\[\]【】]+", "", raw).lower()
+    if low in SHALLOW_PLACEHOLDER_SET:
+        return True, f"placeholder/perfunctory text {raw!r} is not allowed"
+    meaningful = re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", raw)
+    if len(meaningful) < 8:
+        return True, f"too short/non-substantive ({len(meaningful)} meaningful chars < 8): {raw!r}"
+    return False, ""
+
+
+def _get_evidence_text(item: dict[str, Any]) -> str:
+    val = item.get("traceable_evidence")
+    if isinstance(val, str) and val.strip():
+        return val.strip()
+    alias = item.get("evidence_basis")
+    if isinstance(alias, str) and alias.strip():
+        return alias.strip()
+    return ""
 
 
 def _load_judgment_list(payload: Any) -> list[dict[str, Any]]:
@@ -196,9 +249,9 @@ def audit_judgments(
                     }
                 )
 
-        # Check required 6 fields
+        # Check required 6 fields (supports evidence_basis as alias for traceable_evidence)
         for field in REQUIRED_FIELDS:
-            val = item.get(field)
+            val = _get_evidence_text(item) if field == "traceable_evidence" else item.get(field)
             if not isinstance(val, str) or not val.strip():
                 hard_errors.append(
                     {
@@ -207,6 +260,16 @@ def audit_judgments(
                         "detail": f"Required field '{field}' is missing or empty.",
                     }
                 )
+            elif field in SUBSTANTIVE_FIELDS:
+                is_shallow, shallow_reason = _is_shallow_or_placeholder(val)
+                if is_shallow:
+                    hard_errors.append(
+                        {
+                            "code": "SHALLOW_OR_PLACEHOLDER_FIELD",
+                            "candidate_id": cid or f"index[{idx}]",
+                            "detail": f"Field '{field}' is non-substantive: {shallow_reason}.",
+                        }
+                    )
 
         # Strict binary verdict check
         verdict = str(item.get("verdict") or "").strip()
@@ -235,7 +298,7 @@ def audit_judgments(
         # Source-specific checks if cid is in expected_set
         cand = candidates_by_id.get(cid)
         if cand is not None:
-            evidence = str(item.get("traceable_evidence") or "")
+            evidence = _get_evidence_text(item)
             ok_ev, ev_reason = _evidence_matches_source(evidence, cand)
             if not ok_ev:
                 hard_errors.append(
@@ -277,21 +340,35 @@ def audit_judgments(
                         }
                     )
 
+            # Grouped candidate semantic coverage check (must cover group members, not only the first item)
             if cand.get("is_grouped"):
-                combined_txt = (
-                    str(item.get("observed_features") or "")
-                    + " "
-                    + str(item.get("traceable_evidence") or "")
+                combined_txt = " ".join(
+                    [
+                        str(item.get("observed_features") or ""),
+                        str(item.get("context_function") or ""),
+                        evidence,
+                        handling,
+                    ]
                 )
-                members = (cand.get("group_info") or {}).get("members") or []
-                if members and not any(m.rstrip("，,、") in combined_txt for m in members):
-                    warnings.append(
-                        {
-                            "code": "GROUP_MEMBERS_NOT_REFERENCED",
-                            "candidate_id": cid,
-                            "detail": f"Grouped candidate '{cid}' should reference its enumerated members ({members[:3]}...).",
-                        }
-                    )
+                members = [
+                    str(m).strip().rstrip("，,、.。")
+                    for m in ((cand.get("group_info") or {}).get("members") or [])
+                    if str(m).strip()
+                ]
+                if len(members) >= 2:
+                    matched_members = [m for m in members if m and m in combined_txt]
+                    has_group_cue = bool(GROUP_SCOPE_CUE_RE.search(combined_txt))
+                    if len(matched_members) < 2 and not (len(matched_members) >= 1 and has_group_cue):
+                        hard_errors.append(
+                            {
+                                "code": "INCOMPLETE_GROUP_COVERAGE",
+                                "candidate_id": cid,
+                                "detail": (
+                                    f"Grouped candidate '{cid}' (members={members}) must evaluate the full "
+                                    f"enumerated group semantics rather than only the first item."
+                                ),
+                            }
+                        )
 
     # Set-level bijection checks
     submitted_set = set(submitted_ids)

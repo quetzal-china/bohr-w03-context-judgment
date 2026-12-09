@@ -52,7 +52,9 @@ def build_result_payload(
                 "observed_features": str(item.get("observed_features") or "").strip(),
                 "verdict": str(item.get("verdict") or "").strip(),
                 "context_function": str(item.get("context_function") or "").strip(),
-                "traceable_evidence": str(item.get("traceable_evidence") or "").strip(),
+                "traceable_evidence": str(
+                    item.get("traceable_evidence") or item.get("evidence_basis") or ""
+                ).strip(),
                 "handling_direction": str(item.get("handling_direction") or "").strip(),
             }
         )

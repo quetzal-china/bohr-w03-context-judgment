@@ -469,7 +469,67 @@ def test_block_forbidden_rewrite_field_and_draft(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 3. Pure-Stdlib Isolation & Packaging Compliance Tests
+# 3. v2 Context/Boundary Exposure & Quality Gate Regression Tests
+# ---------------------------------------------------------------------------
+
+def test_extract_exposes_prev_next_context_comments_and_reference_boundary(tmp_path: Path) -> None:
+    """Verify v2 exposes full prev/next paragraphs, comments, author lock summary, and reference_boundary."""
+    input_json_path, docx_path, _ = build_c01_fixture(tmp_path)
+    meta = json.loads(input_json_path.read_text(encoding="utf-8"))
+    extracted = ec.extract_candidates(docx_path, input_meta=meta)
+    summary = ec.render_summary(extracted)
+
+    assert "保护临床适用边界" in extracted["author_lock_summary"]
+    assert "AUTHOR LOCK & EDITORIAL SCOPE SUMMARY" in summary
+
+    c2 = next(c for c in extracted["candidates"] if c["candidate_id"] == "C01-2")
+    assert c2["prev_paragraph"] == "二、临床边界与机制"
+    assert "其一，急性睡眠限制" in c2["next_paragraph"]
+    assert any("不可削弱否定范围" in cm for cm in c2["matched_comments_full"])
+
+    c8 = next(c for c in extracted["candidates"] if c["candidate_id"] == "C01-8")
+    assert "仅适用于无基础代谢疾病的健康成年受试者" in c8["prev_paragraph"]
+    assert "段内枚举是表层触发" in c8["reference_boundary"]
+    assert "[REFERENCE_BOUNDARY (DO NOT MISCLASSIFY)]" in summary
+    assert "[Prev Paragraph]" in summary
+    assert "[Next Paragraph]" in summary
+    assert "[Word Comment #" in summary
+
+
+def test_block_shallow_placeholder_fields_and_incomplete_group_coverage(tmp_path: Path) -> None:
+    """Verify v2 blocks perfunctory placeholders (N/A / 见原文) and single-member-only group judgments."""
+    input_json_path, docx_path, _ = build_c01_fixture(tmp_path)
+    meta = json.loads(input_json_path.read_text(encoding="utf-8"))
+    extracted = ec.extract_candidates(docx_path, input_meta=meta)
+
+    # Case A: Shallow / placeholder values in context_function, traceable_evidence, handling_direction
+    bad_shallow = make_valid_c01_judgments()
+    bad_shallow["judgments"][0]["context_function"] = "N/A"
+    bad_shallow["judgments"][0]["traceable_evidence"] = "见原文"
+    bad_shallow["judgments"][0]["handling_direction"] = "同上"
+    rep_shallow = vj.audit_judgments(extracted, bad_shallow)
+    assert rep_shallow["passed"] is False
+    shallow_errs = [e for e in rep_shallow["hard_errors"] if e["code"] == "SHALLOW_OR_PLACEHOLDER_FIELD"]
+    assert len(shallow_errs) == 3
+
+    # Case B: Grouped candidate C01-8 only evaluates the first member without group semantics
+    bad_group = make_valid_c01_judgments()
+    bad_group["judgments"][2] = {
+        "candidate_id": "C01-8",
+        "observed_features": "出现“其一”开头的短语连接词，属于常见连接形式。",
+        "verdict": "应保留",
+        "context_function": "用于引出急性睡眠限制对胰岛素敏感性的生理机制说明。",
+        "traceable_evidence": "paragraph[4] 原文“其一，急性睡眠限制降低外周胰岛素敏感性”。",
+        "handling_direction": "保留“其一”表述与外周胰岛素敏感性说明，不做删改。",
+    }
+    rep_group = vj.audit_judgments(extracted, bad_group)
+    assert rep_group["passed"] is False
+    codes = {e["code"] for e in rep_group["hard_errors"]}
+    assert "INCOMPLETE_GROUP_COVERAGE" in codes
+
+
+# ---------------------------------------------------------------------------
+# 4. Pure-Stdlib Isolation & Packaging Compliance Tests
 # ---------------------------------------------------------------------------
 
 def test_pure_stdlib_without_cv2_or_docx(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -526,8 +526,13 @@ def extract_candidates(
                 "yellow_highlights": grp_yellow,
                 "all_highlights": p["highlights"],
                 "comments": p["comments"],
+                "matched_comments_full": [
+                    f"#{c['comment_id']} ({c['author'] or 'unknown'}): {c['text']}"
+                    for c in p["comments"]
+                ],
                 "table_notes": [],
                 "is_grouped": True,
+                "reference_boundary": str(matched_grp.get("reference_boundary") or ""),
                 "group_info": {
                     "id": group_cid,
                     "scope": matched_grp.get("scope", ""),
@@ -537,6 +542,8 @@ def extract_candidates(
                     "reference_boundary": matched_grp.get("reference_boundary", ""),
                     "consolidated_highlight_count": len(grp_yellow),
                 },
+                "prev_paragraph": ctx_before[-1] if ctx_before else "",
+                "next_paragraph": ctx_after[0] if ctx_after else "",
                 "context_before": ctx_before,
                 "context_after": ctx_after,
             }
@@ -624,8 +631,13 @@ def extract_candidates(
                     "yellow_highlights": cid_yellow,
                     "all_highlights": p["highlights"],
                     "comments": cid_comments,
+                    "matched_comments_full": [
+                        f"#{c['comment_id']} ({c['author'] or 'unknown'}): {c['text']}"
+                        for c in cid_comments
+                    ],
                     "table_notes": [],
                     "is_grouped": is_grp,
+                    "reference_boundary": str((grp_meta or {}).get("reference_boundary") or ""),
                     "group_info": (
                         {
                             "id": cid,
@@ -639,6 +651,8 @@ def extract_candidates(
                         if grp_meta
                         else None
                     ),
+                    "prev_paragraph": ctx_before[-1] if ctx_before else "",
+                    "next_paragraph": ctx_after[0] if ctx_after else "",
                     "context_before": ctx_before,
                     "context_after": ctx_after,
                 }
@@ -659,6 +673,13 @@ def extract_candidates(
             candidates[cid] = {
                 **fb,
                 "paragraph_sha256": sha256_text(fb["paragraph_text"]),
+                "matched_comments_full": [
+                    f"#{c['comment_id']} ({c['author'] or 'unknown'}): {c['text']}"
+                    for c in fb.get("comments", [])
+                ],
+                "reference_boundary": str((groups_by_id.get(cid) or {}).get("reference_boundary") or ""),
+                "prev_paragraph": "",
+                "next_paragraph": "",
                 "table_notes": [],
             }
 
@@ -669,6 +690,14 @@ def extract_candidates(
 
     ordered_ids = sorted(candidates.keys(), key=candidate_sort_key)
     ordered_candidates = [candidates[cid] for cid in ordered_ids]
+
+    # Build top-of-document author lock & scope summary
+    dedup_reqs: list[str] = []
+    for req in author_requirements:
+        r_clean = req.strip()
+        if r_clean and r_clean not in dedup_reqs:
+            dedup_reqs.append(r_clean)
+    author_lock_summary = " ; ".join(dedup_reqs) if dedup_reqs else ""
 
     lang = detect_language(
         [c["paragraph_text"] for c in ordered_candidates] or [p["text"] for p in paragraphs]
@@ -695,7 +724,8 @@ def extract_candidates(
             for g in candidate_groups
             if g.get("id")
         ],
-        "author_requirements": author_requirements,
+        "author_requirements": dedup_reqs,
+        "author_lock_summary": author_lock_summary,
         "candidates": ordered_candidates,
         "unlabeled_yellow_paragraphs": unlabeled_yellow_paragraphs,
         "tables_count": len(tables),
@@ -724,16 +754,23 @@ def render_summary(data: dict[str, Any]) -> str:
         f"unlabeled_yellow_paras={data['stats']['unlabeled_yellow_paragraph_count']}",
         "",
     ]
+    if data.get("author_lock_summary"):
+        lines.append("=== AUTHOR LOCK & EDITORIAL SCOPE SUMMARY (TOP-OF-DOC) ===")
+        lines.append(data["author_lock_summary"])
+        lines.append("")
+
     if data["candidate_groups"]:
         lines.append("=== CANDIDATE GROUPS (MUST OUTPUT ONCE PER GROUP ID) ===")
         for g in data["candidate_groups"]:
             lines.append(
-                f"  - {g['id']}: members={g['members']} | scope={g['scope']} | boundary={g['reference_boundary']}"
+                f"  - {g['id']}: members={g['members']} | scope={g['scope']}"
             )
+            if g.get("reference_boundary"):
+                lines.append(f"    reference_boundary: {g['reference_boundary']}")
         lines.append("")
 
     if data["author_requirements"]:
-        lines.append("=== AUTHOR / EDITORIAL REQUIREMENTS & LOCKS ===")
+        lines.append("=== AUTHOR / EDITORIAL REQUIREMENTS & LOCKS (FULL) ===")
         for idx, req in enumerate(data["author_requirements"], 1):
             lines.append(f"[Req {idx}] {req}")
         lines.append("")
@@ -743,24 +780,29 @@ def render_summary(data: dict[str, Any]) -> str:
         grp_tag = " [GROUPED]" if c["is_grouped"] else ""
         sec_tag = f" | Section: {c['section_heading']}" if c["section_heading"] else ""
         lines.append(f"--- {c['candidate_id']} ({c['location']}{sec_tag}){grp_tag} ---")
-        if c["context_before"]:
-            lines.append(f"  [Context Before] {c['context_before'][-1][:240]}")
-        lines.append(f"  [Paragraph] {c['paragraph_text']}")
+        prev_p = c.get("prev_paragraph") or (c["context_before"][-1] if c.get("context_before") else "")
+        next_p = c.get("next_paragraph") or (c["context_after"][0] if c.get("context_after") else "")
+        if prev_p:
+            lines.append(f"  [Prev Paragraph] {prev_p}")
+        lines.append(f"  [Target Paragraph] {c['paragraph_text']}")
+        if next_p:
+            lines.append(f"  [Next Paragraph] {next_p}")
         if c["yellow_highlights"]:
             lines.append(f"  [Yellow Highlights] {' || '.join(c['yellow_highlights'])}")
         if c["is_grouped"] and c["group_info"]:
             gi = c["group_info"]
             lines.append(
-                f"  [Group Rule] scope={gi['scope']} | members={gi['members']} | boundary={gi['reference_boundary']}"
+                f"  [Group Rule] scope={gi['scope']} | members={gi['members']}"
             )
+        ref_b = c.get("reference_boundary") or ((c.get("group_info") or {}).get("reference_boundary") or "")
+        if ref_b:
+            lines.append(f"  [REFERENCE_BOUNDARY (DO NOT MISCLASSIFY)] {ref_b}")
         if c["comments"]:
             for cm in c["comments"]:
                 anchor = f" (on: {cm['anchored_text']})" if cm["anchored_text"] else ""
-                lines.append(f"  [Comment #{cm['comment_id']} {cm['author']}]{anchor}: {cm['text']}")
+                lines.append(f"  [Word Comment #{cm['comment_id']} {cm['author']}]{anchor}: {cm['text']}")
         if c["table_notes"]:
             lines.append(f"  [Table Notes] {' ; '.join(c['table_notes'])}")
-        if c["context_after"]:
-            lines.append(f"  [Context After] {c['context_after'][0][:240]}")
         lines.append("")
 
     if data["unlabeled_yellow_paragraphs"]:
