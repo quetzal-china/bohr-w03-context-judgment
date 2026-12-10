@@ -600,7 +600,111 @@ def test_removable_filler_before_boundary_judged_revise(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 4. Pure-Stdlib Isolation & Packaging Compliance Tests
+# 4. v4 Surgical Regression Tests (Group Ranking, Locator/Quote Audit, Brief Field)
+# ---------------------------------------------------------------------------
+
+def test_later_plain_text_group_mention_does_not_overwrite_strong_match(tmp_path: Path) -> None:
+    """A later plain-text mention of C03-12 (0 highlights) must NEVER overwrite the anchored 6-highlight paragraph."""
+    docx_path = tmp_path / "C03_overwrite_guard.docx"
+    body = "".join(
+        [
+            _w_para(
+                _w_run("研究内容分六个相互衔接的部分：")
+                + _w_comment_span("1", _w_run("第一，", highlight="yellow"))
+                + _w_run("理论框架梳理；")
+                + _w_run("第二，", highlight="yellow")
+                + _w_run("田野抽样设计；")
+                + _w_run("第三，", highlight="yellow")
+                + _w_run("伦理审查与知情同意；")
+                + _w_run("第四，", highlight="yellow")
+                + _w_run("访谈与问卷实施；")
+                + _w_run("第五，", highlight="yellow")
+                + _w_run("混合编码分析；")
+                + _w_run("第六，", highlight="yellow")
+                + _w_run("边界讨论与政策反思。")
+            ),
+            _w_para(_w_run("附注：上述 C03-12 仅用于提示段内结构枚举，不涉及全文改写。")),
+        ]
+    )
+    sha = build_synthetic_docx(docx_path, body, [("1", "脚本", "C03-12 序数枚举组")])
+    meta = {
+        "case_id": "C03",
+        "material": {"sha256": sha},
+        "candidate_groups": [
+            {
+                "id": "C03-12",
+                "scope": "同一自然段内所有列出的序数，作为一个候选，输出一次",
+                "paragraph_anchor": "研究内容分六个相互衔接的部分",
+                "members": ["第一，", "第二，", "第三，", "第四，", "第五，", "第六，"],
+                "label_on": "first_member",
+                "reference_boundary": "段内枚举是表层触发，不自动等同连续正文段首的 S10a 事件。",
+            }
+        ],
+    }
+    extracted = ec.extract_candidates(docx_path, input_meta=meta)
+    assert extracted["candidate_ids"] == ["C03-12"]
+    c12 = extracted["candidates"][0]
+    assert c12["paragraph_index"] == 0
+    assert len(c12["yellow_highlights"]) == 6
+    assert c12["group_info"]["consolidated_highlight_count"] == 6
+    assert "研究内容分六个相互衔接的部分" in c12["paragraph_text"]
+
+
+def test_out_of_range_locator_and_second_fabricated_quote_trigger_warnings(tmp_path: Path) -> None:
+    """Verify paragraph[99] locator, wrong-paragraph quote, and second fabricated quote trigger targeted advisory warnings."""
+    input_json_path, docx_path, _ = build_c01_fixture(tmp_path)
+    meta = json.loads(input_json_path.read_text(encoding="utf-8"))
+    extracted = ec.extract_candidates(docx_path, input_meta=meta)
+
+    # 1) Out-of-range paragraph[99] + real quote + fabricated second quote
+    draft = make_valid_c01_judgments()
+    draft["judgments"][0]["traceable_evidence"] = (
+        "paragraph[99] 原文“睡眠剥夺与胰岛素抵抗之间的关联已在多项队列研究中得到观察。”；"
+        "另见“完全捏造的火星气候实验数据不存在于原稿”。"
+    )
+    # 2) Valid locator paragraph[1] paired with a real quote that actually lives in paragraph[4]
+    draft["judgments"][1]["traceable_evidence"] = (
+        "paragraph[1] 原文“昼夜节律紊乱削弱胰岛β细胞分泌峰值”。"
+    )
+    rep = vj.audit_judgments(extracted, draft)
+    assert rep["passed"] is True, rep["hard_errors"]
+    warn_codes_by_cid: dict[str, set[str]] = {}
+    for w in rep["warnings"]:
+        warn_codes_by_cid.setdefault(str(w["candidate_id"]), set()).add(w["code"])
+
+    assert "OUT_OF_RANGE_PARAGRAPH_LOCATOR" in warn_codes_by_cid.get("C01-1", set())
+    assert "UNVERIFIED_EXTRA_QUOTE" in warn_codes_by_cid.get("C01-1", set())
+    assert "LOCATOR_QUOTE_MISMATCH" in warn_codes_by_cid.get("C01-2", set())
+
+
+def test_concise_six_char_boundary_passes_while_lazy_placeholder_fails(tmp_path: Path) -> None:
+    """Concise 6-char boundary '保留因果否定' must PASS (advisory warning only), while '见原文'/'同上' still hard-FAIL."""
+    input_json_path, docx_path, _ = build_c01_fixture(tmp_path)
+    meta = json.loads(input_json_path.read_text(encoding="utf-8"))
+    extracted = ec.extract_candidates(docx_path, input_meta=meta)
+
+    # Concise 6-char handling_direction -> PASS with BRIEF_SUBSTANTIVE_FIELD warning
+    concise = make_valid_c01_judgments()
+    concise["judgments"][1]["handling_direction"] = "保留因果否定"
+    rep_concise = vj.audit_judgments(extracted, concise)
+    assert rep_concise["passed"] is True, rep_concise["hard_errors"]
+    assert any(
+        w["code"] == "BRIEF_SUBSTANTIVE_FIELD" and w["candidate_id"] == "C01-2"
+        for w in rep_concise["warnings"]
+    )
+
+    # Lazy placeholders '见原文' / '同上' -> hard FAIL
+    lazy = make_valid_c01_judgments()
+    lazy["judgments"][1]["traceable_evidence"] = "见原文"
+    lazy["judgments"][1]["handling_direction"] = "同上"
+    rep_lazy = vj.audit_judgments(extracted, lazy)
+    assert rep_lazy["passed"] is False
+    lazy_errs = [e for e in rep_lazy["hard_errors"] if e["code"] == "SHALLOW_OR_PLACEHOLDER_FIELD"]
+    assert len(lazy_errs) == 2
+
+
+# ---------------------------------------------------------------------------
+# 5. Pure-Stdlib Isolation & Packaging Compliance Tests
 # ---------------------------------------------------------------------------
 
 def test_pure_stdlib_without_cv2_or_docx(monkeypatch: pytest.MonkeyPatch) -> None:

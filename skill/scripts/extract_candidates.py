@@ -317,30 +317,61 @@ def _is_heading(para: dict[str, Any]) -> bool:
     return False
 
 
-def _match_group_for_paragraph(
+def _score_group_match(
     para: dict[str, Any],
-    candidate_groups: list[dict[str, Any]],
-) -> dict[str, Any] | None:
-    """Match a paragraph to an input.json candidate_groups entry."""
+    grp: dict[str, Any],
+) -> tuple[int, int, int] | None:
+    """Rank how strongly a paragraph matches an input.json candidate_groups entry.
+
+    Priority tiers (higher tuple wins; weaker later matches never overwrite stronger ones):
+      4: manifest paragraph_anchor match WITH highlighted members / yellow highlights
+      3: ID-bearing anchored comment WITH yellow highlights
+      2: ID-bearing paragraph text match WITH yellow highlights
+      1: fallback (anchor without highlights, ordinal highlight similarity, or plain-text ID mention)
+    """
     txt = para["text"]
     yellow_texts = [h["text"] for h in para["highlights"] if h["is_yellow"]]
     comment_texts = " ".join(c["text"] for c in para["comments"])
-    for grp in candidate_groups:
-        gid = normalize_candidate_id(str(grp.get("id", "")))
-        anchor = str(grp.get("paragraph_anchor") or "").strip()
-        members = [str(m).strip() for m in grp.get("members", []) if str(m).strip()]
+    gid = normalize_candidate_id(str(grp.get("id", "")))
+    anchor = str(grp.get("paragraph_anchor") or "").strip()
+    members = [str(m).strip() for m in grp.get("members", []) if str(m).strip()]
 
-        if anchor and anchor in txt:
-            return grp
-        if gid and (gid in txt or gid in comment_texts):
-            return grp
-        if members and yellow_texts:
-            matched_members = sum(
-                1 for m in members if any(m in yh or yh in m for yh in yellow_texts)
-            )
-            if matched_members >= max(2, len(members) // 2):
-                return grp
+    has_anchor = bool(anchor and anchor in txt)
+    has_comment_id = bool(gid and gid in comment_texts)
+    has_text_id = bool(gid and gid in txt)
+    has_hl = bool(yellow_texts)
+    matched_members = (
+        sum(1 for m in members if any(m in yh or yh in m for yh in yellow_texts))
+        if (members and yellow_texts)
+        else 0
+    )
+
+    if has_anchor and has_hl:
+        return (4, matched_members, len(yellow_texts))
+    if has_comment_id and has_hl:
+        return (3, matched_members, len(yellow_texts))
+    if has_text_id and has_hl:
+        return (2, matched_members, len(yellow_texts))
+    if has_anchor:
+        return (1, 2, 0)
+    if members and yellow_texts and matched_members >= max(2, len(members) // 2):
+        return (1, 1, matched_members)
+    if has_comment_id or has_text_id:
+        return (1, 0, 0)
     return None
+
+
+def _match_group_for_paragraph(
+    para: dict[str, Any],
+    candidate_groups: list[dict[str, Any]],
+) -> tuple[dict[str, Any], tuple[int, int, int]] | None:
+    """Return the highest-ranked candidate_groups match for a paragraph, if any."""
+    best: tuple[dict[str, Any], tuple[int, int, int]] | None = None
+    for grp in candidate_groups:
+        rank = _score_group_match(para, grp)
+        if rank is not None and (best is None or rank > best[1]):
+            best = (grp, rank)
+    return best
 
 
 def extract_candidates(
@@ -488,6 +519,7 @@ def extract_candidates(
     }
 
     candidates: dict[str, dict[str, Any]] = {}
+    group_match_ranks: dict[str, tuple[int, int, int]] = {}
     unlabeled_yellow_paragraphs: list[dict[str, Any]] = []
 
     for i, p in enumerate(paragraphs):
@@ -508,45 +540,54 @@ def extract_candidates(
             if paragraphs[j]["text"]
         ]
 
-        # 1) Check if paragraph matches a candidate_group from input.json
-        matched_grp = _match_group_for_paragraph(p, candidate_groups)
+        # 1) Check if paragraph matches a candidate_group from input.json (ranked; weaker later mentions never overwrite)
+        matched_grp_pair = _match_group_for_paragraph(p, candidate_groups)
         group_cid: str | None = None
-        if matched_grp is not None:
+        if matched_grp_pair is not None:
+            matched_grp, match_rank = matched_grp_pair
             group_cid = normalize_candidate_id(str(matched_grp["id"]))
-            members = [str(m).strip() for m in matched_grp.get("members", []) if str(m).strip()]
-            # All yellow highlights matching group members (or all yellow highlights in paragraph if none other)
-            grp_yellow = [h["text"] for h in yellow_hls]
-            candidates[group_cid] = {
-                "candidate_id": group_cid,
-                "location": f"paragraph[{p['paragraph_index']}]",
-                "paragraph_index": p["paragraph_index"],
-                "section_heading": p["section_heading"],
-                "paragraph_text": txt,
-                "paragraph_sha256": p["sha256"],
-                "yellow_highlights": grp_yellow,
-                "all_highlights": p["highlights"],
-                "comments": p["comments"],
-                "matched_comments_full": [
-                    f"#{c['comment_id']} ({c['author'] or 'unknown'}): {c['text']}"
-                    for c in p["comments"]
-                ],
-                "table_notes": [],
-                "is_grouped": True,
-                "reference_boundary": str(matched_grp.get("reference_boundary") or ""),
-                "group_info": {
-                    "id": group_cid,
-                    "scope": matched_grp.get("scope", ""),
-                    "paragraph_anchor": matched_grp.get("paragraph_anchor", ""),
-                    "members": members,
-                    "label_on": matched_grp.get("label_on", ""),
-                    "reference_boundary": matched_grp.get("reference_boundary", ""),
-                    "consolidated_highlight_count": len(grp_yellow),
-                },
-                "prev_paragraph": ctx_before[-1] if ctx_before else "",
-                "next_paragraph": ctx_after[0] if ctx_after else "",
-                "context_before": ctx_before,
-                "context_after": ctx_after,
-            }
+            prev_rank = group_match_ranks.get(group_cid)
+            if prev_rank is None or match_rank > prev_rank:
+                if prev_rank is not None and group_cid in candidates:
+                    table_notes_by_id.setdefault(group_cid, []).append(
+                        candidates[group_cid]["paragraph_text"]
+                    )
+                group_match_ranks[group_cid] = match_rank
+                members = [str(m).strip() for m in matched_grp.get("members", []) if str(m).strip()]
+                grp_yellow = [h["text"] for h in yellow_hls]
+                candidates[group_cid] = {
+                    "candidate_id": group_cid,
+                    "location": f"paragraph[{p['paragraph_index']}]",
+                    "paragraph_index": p["paragraph_index"],
+                    "section_heading": p["section_heading"],
+                    "paragraph_text": txt,
+                    "paragraph_sha256": p["sha256"],
+                    "yellow_highlights": grp_yellow,
+                    "all_highlights": p["highlights"],
+                    "comments": p["comments"],
+                    "matched_comments_full": [
+                        f"#{c['comment_id']} ({c['author'] or 'unknown'}): {c['text']}"
+                        for c in p["comments"]
+                    ],
+                    "table_notes": [],
+                    "is_grouped": True,
+                    "reference_boundary": str(matched_grp.get("reference_boundary") or ""),
+                    "group_info": {
+                        "id": group_cid,
+                        "scope": matched_grp.get("scope", ""),
+                        "paragraph_anchor": matched_grp.get("paragraph_anchor", ""),
+                        "members": members,
+                        "label_on": matched_grp.get("label_on", ""),
+                        "reference_boundary": matched_grp.get("reference_boundary", ""),
+                        "consolidated_highlight_count": len(grp_yellow),
+                    },
+                    "prev_paragraph": ctx_before[-1] if ctx_before else "",
+                    "next_paragraph": ctx_after[0] if ctx_after else "",
+                    "context_before": ctx_before,
+                    "context_after": ctx_after,
+                }
+            else:
+                table_notes_by_id.setdefault(group_cid, []).append(txt)
 
         # 2) Discover explicit candidate IDs in paragraph text and attached comments
         ids_in_para: list[str] = []

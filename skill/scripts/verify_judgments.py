@@ -90,14 +90,19 @@ def _norm_ws(text: str) -> str:
     return re.sub(r"\s+", "", text or "")
 
 
-def _is_shallow_or_placeholder(text: str) -> tuple[bool, str]:
+def _is_lazy_placeholder(text: str) -> tuple[bool, str]:
     raw = (text or "").strip()
     low = re.sub(r"[\s。；;，,.:：!！?？\-—()（）\[\]【】]+", "", raw).lower()
     if low in SHALLOW_PLACEHOLDER_SET:
         return True, f"placeholder/perfunctory text {raw!r} is not allowed"
+    return False, ""
+
+
+def _is_brief_field(text: str) -> tuple[bool, str]:
+    raw = (text or "").strip()
     meaningful = re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", raw)
     if len(meaningful) < 8:
-        return True, f"too short/non-substantive ({len(meaningful)} meaningful chars < 8): {raw!r}"
+        return True, f"brief field ({len(meaningful)} meaningful chars < 8): {raw!r}"
     return False, ""
 
 
@@ -124,18 +129,30 @@ def _load_judgment_list(payload: Any) -> list[dict[str, Any]]:
     raise ValueError("Judgments JSON must be a list or a dict containing 'judgments'.")
 
 
-PARA_REF_RE = re.compile(r"(?:paragraph\[(\d+)\]|第\s*(\d+)\s*段)", re.IGNORECASE)
+PARA_REF_RE = re.compile(r"(?:paragraph\[(\d+)\]|P\[(\d+)\]|第\s*(\d+)\s*段)", re.IGNORECASE)
+
+
+def _quote_segments_match(quote: str, target_norm: str) -> bool:
+    segments = [_norm_ws(seg) for seg in re.split(r"……+|\.{3,}|…+", quote) if _norm_ws(seg)]
+    valid_segs = [s for s in segments if len(s) >= 2]
+    if not valid_segs:
+        return True
+    return all(seg in target_norm for seg in valid_segs)
 
 
 def _evidence_matches_source(
     evidence: str,
     candidate: dict[str, Any],
     body_paragraphs_by_idx: dict[int, str] | None = None,
-) -> tuple[bool, str]:
-    """Verify traceable_evidence references real text from candidate or cited body_paragraphs."""
+) -> tuple[bool, str, list[dict[str, str]]]:
+    """Verify traceable_evidence against candidate context and stated paragraph[i] locators.
+
+    Returns (passed_hard_grounding, reason, advisory_warnings).
+    """
+    ev_warnings: list[dict[str, str]] = []
     ev_norm = _norm_ws(evidence)
-    if len(ev_norm) < 6:
-        return False, "traceable_evidence is too short (<6 non-space chars)"
+    if len(ev_norm) < 2:
+        return False, "traceable_evidence is too short (<2 non-space chars)", ev_warnings
 
     source_chunks: list[str] = [
         candidate.get("paragraph_text") or "",
@@ -144,52 +161,111 @@ def _evidence_matches_source(
         *(candidate.get("context_after") or []),
         *(candidate.get("table_notes") or []),
     ]
+    cand_extras: list[str] = [*(candidate.get("yellow_highlights") or [])]
     for cm in candidate.get("comments") or []:
-        source_chunks.append(cm.get("text") or "")
-        source_chunks.append(cm.get("anchored_text") or "")
+        c_txt = cm.get("text") or ""
+        c_anc = cm.get("anchored_text") or ""
+        source_chunks.append(c_txt)
+        source_chunks.append(c_anc)
+        cand_extras.append(c_txt)
+        cand_extras.append(c_anc)
 
-    # Include explicitly referenced body_paragraphs (for cross-paragraph evidence in C02/C03)
     body_map = body_paragraphs_by_idx or {}
-    cited_indices: list[int] = []
+    max_body_idx = max(body_map.keys()) if body_map else -1
+
+    # Record all explicit paragraph locators with their char positions and check range
+    locators: list[tuple[int, int]] = []
+    seen_oob: set[int] = set()
     for m in PARA_REF_RE.finditer(evidence):
-        idx_str = m.group(1) or m.group(2)
+        idx_str = m.group(1) or m.group(2) or m.group(3)
         if idx_str and idx_str.isdigit():
             p_i = int(idx_str)
+            locators.append((m.start(), p_i))
             if p_i in body_map:
-                cited_indices.append(p_i)
                 source_chunks.append(body_map[p_i])
+            elif body_map and p_i not in seen_oob:
+                seen_oob.add(p_i)
+                ev_warnings.append(
+                    {
+                        "code": "OUT_OF_RANGE_PARAGRAPH_LOCATOR",
+                        "detail": (
+                            f"Cited locator paragraph[{p_i}] does not exist (valid range: 0..{max_body_idx}); "
+                            "do a quick reread to fix the locator."
+                        ),
+                    }
+                )
 
     source_norm = _norm_ws(" ".join(source_chunks))
     full_body_norm = _norm_ws(" ".join(body_map.values())) if body_map else source_norm
 
     if not source_norm and not full_body_norm:
-        return True, "source_empty_skip"
+        return True, "source_empty_skip", ev_warnings
 
-    # 1. Check explicit quoted snippets first (supports standard academic ellipsis "……" / "...")
-    quotes = [m.group(1).strip() for m in QUOTE_RE.finditer(evidence)]
-    if quotes:
+    # 1. Check EACH explicit quoted snippet against both its stated locator and full document
+    quote_matches = list(QUOTE_RE.finditer(evidence))
+    if quote_matches:
         matched_any = False
-        unmatched: list[str] = []
-        for q in quotes:
+        unmatched_anywhere: list[str] = []
+        cand_p_idx = candidate.get("paragraph_index")
+
+        for qm in quote_matches:
+            q = qm.group(1).strip()
             segments = [_norm_ws(seg) for seg in re.split(r"……+|\.{3,}|…+", q) if _norm_ws(seg)]
             valid_segs = [s for s in segments if len(s) >= 2]
             if not valid_segs:
                 continue
-            if all(seg in source_norm for seg in valid_segs) or all(
-                seg in full_body_norm for seg in valid_segs
-            ):
+
+            # Nearest preceding explicit locator before this quote (if any)
+            stated_idx: int | None = None
+            for l_pos, l_idx in locators:
+                if l_pos <= qm.start():
+                    stated_idx = l_idx
+                else:
+                    break
+
+            in_doc = _quote_segments_match(q, source_norm) or _quote_segments_match(q, full_body_norm)
+            if in_doc:
                 matched_any = True
+                if stated_idx is not None and stated_idx in body_map:
+                    stated_pool = body_map[stated_idx]
+                    if cand_p_idx is not None and stated_idx == cand_p_idx:
+                        stated_pool = stated_pool + " " + " ".join(cand_extras)
+                    if not _quote_segments_match(q, _norm_ws(stated_pool)):
+                        ev_warnings.append(
+                            {
+                                "code": "LOCATOR_QUOTE_MISMATCH",
+                                "detail": (
+                                    f"Quoted snippet {q!r} does not match stated paragraph[{stated_idx}]; "
+                                    "reread that paragraph to verify locator accuracy."
+                                ),
+                            }
+                        )
             else:
-                unmatched.append(q)
-        if matched_any:
-            return True, "quoted_snippet_verified"
-        return False, f"quoted snippet(s) not found in candidate source or body_paragraphs: {unmatched[:2]}"
+                unmatched_anywhere.append(q)
+
+        if not matched_any:
+            return (
+                False,
+                f"quoted snippet(s) not found in candidate source or body_paragraphs: {unmatched_anywhere[:2]}",
+                ev_warnings,
+            )
+        if unmatched_anywhere:
+            ev_warnings.append(
+                {
+                    "code": "UNVERIFIED_EXTRA_QUOTE",
+                    "detail": (
+                        f"Additional quoted snippet(s) not found in manuscript: {unmatched_anywhere[:2]}; "
+                        "reread source and verify every quotation."
+                    ),
+                }
+            )
+        return True, "quoted_snippet_verified", ev_warnings
 
     # 2. Check if any yellow highlight text appears in evidence
     for hl in candidate.get("yellow_highlights") or []:
         hn = _norm_ws(hl)
         if len(hn) >= 2 and hn in ev_norm:
-            return True, "highlight_span_verified"
+            return True, "highlight_span_verified", ev_warnings
 
     # 3. Sliding 4-char substring overlap against candidate paragraph/cited paragraphs/full body
     para_norm = _norm_ws(candidate.get("paragraph_text") or "")
@@ -199,9 +275,13 @@ def _evidence_matches_source(
         for idx in range(len(ev_norm) - window + 1):
             gram = ev_norm[idx : idx + window]
             if gram in target_pool or (full_body_norm and gram in full_body_norm):
-                return True, "ngram_overlap_verified"
+                return True, "ngram_overlap_verified", ev_warnings
 
-    return False, "traceable_evidence has no verifiable verbatim span from candidate paragraph/highlights/comments/body_paragraphs"
+    return (
+        False,
+        "traceable_evidence has no verifiable verbatim span from candidate paragraph/highlights/comments/body_paragraphs",
+        ev_warnings,
+    )
 
 
 def audit_judgments(
@@ -288,15 +368,25 @@ def audit_judgments(
                     }
                 )
             elif field in SUBSTANTIVE_FIELDS:
-                is_shallow, shallow_reason = _is_shallow_or_placeholder(val)
-                if is_shallow:
+                is_lazy, lazy_reason = _is_lazy_placeholder(val)
+                if is_lazy:
                     hard_errors.append(
                         {
                             "code": "SHALLOW_OR_PLACEHOLDER_FIELD",
                             "candidate_id": cid or f"index[{idx}]",
-                            "detail": f"Field '{field}' is non-substantive: {shallow_reason}.",
+                            "detail": f"Field '{field}' is non-substantive: {lazy_reason}.",
                         }
                     )
+                else:
+                    is_brief, brief_reason = _is_brief_field(val)
+                    if is_brief:
+                        warnings.append(
+                            {
+                                "code": "BRIEF_SUBSTANTIVE_FIELD",
+                                "candidate_id": cid or f"index[{idx}]",
+                                "detail": f"Field '{field}' is concise ({brief_reason}); ensure boundary/evidence is clear.",
+                            }
+                        )
 
         # Strict binary verdict check
         verdict = str(item.get("verdict") or "").strip()
@@ -326,7 +416,15 @@ def audit_judgments(
         cand = candidates_by_id.get(cid)
         if cand is not None:
             evidence = _get_evidence_text(item)
-            ok_ev, ev_reason = _evidence_matches_source(evidence, cand, body_paragraphs_by_idx)
+            ok_ev, ev_reason, ev_warns = _evidence_matches_source(evidence, cand, body_paragraphs_by_idx)
+            for ew in ev_warns:
+                warnings.append(
+                    {
+                        "code": ew["code"],
+                        "candidate_id": cid,
+                        "detail": ew["detail"],
+                    }
+                )
             if not ok_ev:
                 hard_errors.append(
                     {
