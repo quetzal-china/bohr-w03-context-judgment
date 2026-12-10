@@ -12,8 +12,8 @@
   <img src="https://img.shields.io/badge/Bohrium_Live-%233%20%2F%2014%20(Podium)%20%C2%B7%2074.67-16a34a?style=flat-square&logo=github" alt="Bohrium Rank #3 / 14 · 74.67" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/Dependencies-Pure%20Stdlib%20(Zero%20docx%2Fcv2)-0ea5e9?style=flat-square" alt="Pure Python Stdlib" />
-  <img src="https://img.shields.io/badge/Pytest-17%2F17%20Passed%20(2.95s)-22c55e?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 17/17 Passed" />
-  <img src="https://img.shields.io/badge/Harbor_Pack-PASS%20(7%20files%20%C2%B7%2091.0%20KB)-6366f1?style=flat-square" alt="Harbor Pack Checked" />
+  <img src="https://img.shields.io/badge/Pytest-20%2F20%20Passed-22c55e?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 20/20 Passed" />
+  <img src="https://img.shields.io/badge/Harbor_Pack-PASS%20(7%20files)-6366f1?style=flat-square" alt="Harbor Pack Checked" />
   <img src="https://img.shields.io/badge/Challenge-Bohrium%20Dec%202026%20Open%20Submission-f59e0b?style=flat-square" alt="Bohrium Challenge Submission" />
 </p>
 
@@ -29,7 +29,7 @@
 ---
 
 > **Bohrium AI Product Challenge (Dec 2026) — W03 赛道领奖台实测战绩**
-> 当前 Live 排名 **`#3 / 14`（Podium）**，得分 **`74.67`**（`4/5` 提交额度）。全套 `skill/` 仅包含 **7 个纯 UTF-8 文本文件（`91.0 KB`）**，100% Python 标准库（零 `python-docx`、零 `cv2`），本地 **`17 / 17` pytest 全绿**。
+> 2026-12-10 榜单记录 **`#3 / 14`**，已提交版本最高 **`74.67`**（已用 `4/5` 次）。本地版本的 `skill/` 包含 **7 个纯 UTF-8 文本文件**，仅用 Python 标准库，**`20 / 20` pytest 通过**。
 
 <a id="highlights"></a>
 ## ✨ 核心亮点：把“表层 AI 特征”与“真正的编辑问题”精准解耦
@@ -175,9 +175,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 skill/scripts/write_w03_outputs.py \
 
 | 验证项 | 命令 | 实测结果 |
 | :--- | :--- | :--- |
-| **端到端与负面拦截单测** | `PYTHONDONTWRITEBYTECODE=1 pytest -v tests/test_w03.py` | **`17 / 17 PASSED` (`2.95s`)**，含 `sys.modules["docx"]=None` & `cv2=None` 强隔离测试 |
-| **Harbor 打包与 AST 检查** | `PYTHONDONTWRITEBYTECODE=1 python tools/pack_check.py` | **`PASS`**（`7 files`, `91.0 KB`, pure stdlib, UTF-8 clean, zero `__pycache__`） |
-| **30 秒现场演示** | `PYTHONDONTWRITEBYTECODE=1 python examples/demo.py` | **Exit `0`**（Stage 1 拦截 8 项硬错误，Stage 2 4/4 `PASS`，耗时 `84.5 ms`） |
+| **端到端与负面拦截单测** | `PYTHONDONTWRITEBYTECODE=1 python -m pytest -v` | **`20 / 20 PASSED`**，含 `sys.modules["docx"]=None` 和 `cv2=None` 的标准库隔离测试 |
+| **Harbor 打包与 AST 检查** | `PYTHONDONTWRITEBYTECODE=1 python tools/pack_check.py` | **`PASS`**（7 个 UTF-8 文件、纯标准库、零 `__pycache__`） |
+| **30 秒现场演示** | `PYTHONDONTWRITEBYTECODE=1 python examples/demo.py` | **Exit `0`**（第一阶段拦截 8 项硬错误，第二阶段 4/4 通过） |
 
 ### 4. 诚实的已知限制（Known Limitations）
 - 确定性提取脚本依赖 `.docx` 中的标准黄色高亮（`w:highlight` / 黄色系 `w:shd`）、原生批注（`word/comments.xml`）或表格编号；若原稿采用图片截图或非标准文本框承载标注，需人工复核并诚实记录至 `uncertainties`。
@@ -194,7 +194,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 skill/scripts/write_w03_outputs.py \
 
 ```text
 bohr-w03-context-judgment/
-├── skill/                                  # [Harbor 锁定提交包 — 7 个纯 UTF-8 文本文件，91.0 KB，未改动]
+├── skill/                                  # Harbor 提交包，7 个纯 UTF-8 文本文件
 │   ├── SKILL.md                            # 5 步闭环主入口（先查证据支撑 → 删词失真测试）
 │   ├── SUBMISSION.md                       # 官方提交说明（好任务 / 好作品 / 好效果）
 │   ├── GITHUB_URL.txt                      # 仓库规范链接
@@ -211,7 +211,7 @@ bohr-w03-context-judgment/
 │   ├── before-after.svg                    # 语境判别效果对比图
 │   └── architecture.svg                    # 5 步确定性闭环架构图
 ├── tests/
-│   └── test_w03.py                         # 17 项端到端、排序锚定、逐引文核验与零依赖回归测试
+│   └── test_w03.py                         # 20 项端到端、排序锚定、逐引文核验与零依赖回归测试
 └── tools/
     └── pack_check.py                       # Harbor 纯 UTF-8 / 纯 stdlib AST 静态合规检查
 ```
