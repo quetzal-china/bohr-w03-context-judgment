@@ -704,7 +704,117 @@ def test_concise_six_char_boundary_passes_while_lazy_placeholder_fails(tmp_path:
 
 
 # ---------------------------------------------------------------------------
-# 5. Pure-Stdlib Isolation & Packaging Compliance Tests
+# 5. v5 Sniper Regression Tests (Locked-Boundary Deletion, Missing Group, Distant Quote)
+# ---------------------------------------------------------------------------
+
+def test_v5_locked_boundary_whole_sentence_deletion_masked_by_heading_preserve(tmp_path: Path) -> None:
+    """Whole-sentence deletion with '只保留章节标题' on a locked clinical boundary must trigger a reread warning."""
+    input_json_path, docx_path, _ = build_c01_fixture(tmp_path)
+    meta = json.loads(input_json_path.read_text(encoding="utf-8"))
+    extracted = ec.extract_candidates(docx_path, input_meta=meta)
+
+    draft = make_valid_c01_judgments()
+    # C01-2 is an author-locked clinical boundary ("仅适用于无基础代谢疾病的健康成年受试者...")
+    draft["judgments"][1]["verdict"] = "应修改"
+    draft["judgments"][1]["handling_direction"] = "删除整句，只保留章节标题。"
+
+    rep = vj.audit_judgments(extracted, draft)
+    assert rep["passed"] is True, rep["hard_errors"]
+    assert any(
+        w["code"] == "LOCKED_BOUNDARY_DELETION_RISK" and w["candidate_id"] == "C01-2"
+        for w in rep["warnings"]
+    )
+
+
+def test_v5_missing_declared_group_id_flagged_for_anchor_recovery(tmp_path: Path) -> None:
+    """When declared candidate_groups ID (e.g. C01-8) is absent from both extraction and judgments, flag it explicitly."""
+    input_json_path, docx_path, _ = build_c01_fixture(tmp_path)
+    meta = json.loads(input_json_path.read_text(encoding="utf-8"))
+    extracted = ec.extract_candidates(docx_path, input_meta=meta)
+
+    # Simulate extraction missing C01-8 while candidate_groups still declares C01-8
+    extracted["candidate_ids"] = [cid for cid in extracted["candidate_ids"] if cid != "C01-8"]
+    extracted["candidates"] = [c for c in extracted["candidates"] if c["candidate_id"] != "C01-8"]
+
+    draft = make_valid_c01_judgments()
+    draft["judgments"] = [j for j in draft["judgments"] if j["candidate_id"] != "C01-8"]
+
+    rep = vj.audit_judgments(extracted, draft)
+    assert rep["passed"] is True, rep["hard_errors"]
+    assert rep["summary"]["missing_declared_group_ids"] == ["C01-8"]
+    assert any(
+        w["code"] == "MISSING_DECLARED_GROUP_CANDIDATE" and w["candidate_id"] == "C01-8"
+        for w in rep["warnings"]
+    )
+
+
+def test_v5_distant_unrelated_quote_warns_while_relevant_cross_section_quote_stays_clean(tmp_path: Path) -> None:
+    """Sole distant quote with zero conceptual overlap triggers advisory WARN; relevant cross-section quote stays clean."""
+    docx_path = tmp_path / "distant_relevance.docx"
+    body = "".join(
+        [
+            _w_para(_w_run("一、引言"), style="Heading1"),
+            _w_para(
+                _w_comment_span("1", _w_run("值得注意的是，", highlight="yellow"))
+                + _w_run("睡眠剥夺会显著降低外周胰岛素敏感性并升高空腹血糖。")
+            ),
+            _w_para(_w_run("二、无关背景段落一：本节记录天文望远镜光学镜片镀膜工艺参数。")),
+            _w_para(_w_run("三、无关背景段落二：本节描述海洋洋流盐度传感器的低温校准流程。")),
+            _w_para(_w_run("四、无关背景段落三：本节汇总古代青铜器铸造模具的合金配比。")),
+            _w_para(_w_run("五、无关背景段落四：本节列出高原冰川消融速率的遥感反演模型。")),
+            _w_para(_w_run("六、远距讨论：在连续睡眠剥夺模型中，外周胰岛素敏感性下降可逆且受昼夜节律调节。")),
+        ]
+    )
+    sha = build_synthetic_docx(docx_path, body, [("1", "脚本标注", "C02-1：疑似冗余导语")])
+    extracted = ec.extract_candidates(
+        docx_path,
+        input_meta={"case_id": "C02", "material": {"sha256": sha}},
+    )
+
+    # Case A: Sole quote is from distant paragraph[5] with ZERO lexical/conceptual overlap -> advisory WARN
+    unrelated_draft = {
+        "case_id": "C02",
+        "judgments": [
+            {
+                "candidate_id": "C02-1",
+                "observed_features": "句首高亮词“值得注意的是，”属于冗余元话语导语。",
+                "verdict": "应修改",
+                "context_function": "删去高亮导语后不损失糖代谢与睡眠剥夺核心结论。",
+                "traceable_evidence": "paragraph[5] 原文“本节列出高原冰川消融速率的遥感反演模型。”",
+                "handling_direction": "仅删去句首冗余导语“值得注意的是，”，完整保留睡眠剥夺与胰岛素敏感性结论。",
+            }
+        ],
+    }
+    rep_unrelated = vj.audit_judgments(extracted, unrelated_draft)
+    assert rep_unrelated["passed"] is True, rep_unrelated["hard_errors"]
+    assert any(
+        w["code"] == "DISTANT_QUOTE_LOW_RELEVANCE" and w["candidate_id"] == "C02-1"
+        for w in rep_unrelated["warnings"]
+    )
+
+    # Case B: Sole quote is from distant paragraph[6] sharing substantive terms ("睡眠剥夺", "胰岛素敏感性") -> clean (no WARN)
+    relevant_draft = {
+        "case_id": "C02",
+        "judgments": [
+            {
+                "candidate_id": "C02-1",
+                "observed_features": "句首高亮词“值得注意的是，”属于冗余元话语导语。",
+                "verdict": "应修改",
+                "context_function": "结合远距讨论可知糖代谢机制本身已充分界定，该导语无信息增量。",
+                "traceable_evidence": "paragraph[6] 原文“在连续睡眠剥夺模型中，外周胰岛素敏感性下降可逆且受昼夜节律调节。”",
+                "handling_direction": "仅删去句首冗余导语“值得注意的是，”，完整保留睡眠剥夺与胰岛素敏感性结论。",
+            }
+        ],
+    }
+    rep_relevant = vj.audit_judgments(extracted, relevant_draft)
+    assert rep_relevant["passed"] is True, rep_relevant["hard_errors"]
+    assert not any(
+        w["code"] == "DISTANT_QUOTE_LOW_RELEVANCE" for w in rep_relevant["warnings"]
+    )
+
+
+# ---------------------------------------------------------------------------
+# 6. Pure-Stdlib Isolation & Packaging Compliance Tests
 # ---------------------------------------------------------------------------
 
 def test_pure_stdlib_without_cv2_or_docx(monkeypatch: pytest.MonkeyPatch) -> None:

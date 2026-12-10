@@ -50,8 +50,23 @@ REWRITE_DRAFT_PATTERNS = [
 
 QUOTE_RE = re.compile(r"[“\"「『]([^”\"」』]{2,})[”\"」』]")
 
-DANGEROUS_DELETE_RE = re.compile(r"(?:删除整句|整句删除|删去全部|全部删去|直接删除该句)")
+DANGEROUS_DELETE_RE = re.compile(
+    r"(?:删除整句|整句删除|删除该句|删去该句|删去整句|删去全部|全部删去|直接删除该句|直接删去该句)"
+)
 PRESERVE_HINT_RE = re.compile(r"(?:保留|不可丢失|须保留|不得删|维持|保护|不改变|不削弱)")
+BOUNDARY_PRESERVE_RE = re.compile(
+    r"(?:边界|限定|适用|否定|条件|范围|人群|样本|定义|局限|因果|外推|机制|伦理|数据|事实|观察|结论|步骤|顺序|指标|变量|受试者|患者)"
+)
+LOCKED_BOUNDARY_SOURCE_RE = re.compile(
+    r"(?:锁定|不可削弱|不可删|禁止删|不得删|必须保留|临床适用|适用人群|否定范围|伦理边界|样本范围|仅适用于|不能直接外推|尚不能推断|排除标准|纳入标准)"
+)
+
+GENERIC_STOP_BIGRAMS = {
+    "研究", "结果", "分析", "表明", "显示", "可以", "进行", "以及", "我们", "本文",
+    "认为", "存在", "具有", "相关", "影响", "方面", "问题", "方法", "内容", "部分",
+    "情况", "数据", "主要", "通过", "不同", "之间", "其中", "同时", "因此", "但是",
+    "然而", "对于", "关于", "目前", "现有", "一项", "多项", "上述", "以下", "如下",
+}
 
 SHALLOW_PLACEHOLDER_SET = {
     "n/a",
@@ -140,6 +155,30 @@ def _quote_segments_match(quote: str, target_norm: str) -> bool:
     return all(seg in target_norm for seg in valid_segs)
 
 
+def _extract_content_tokens(text: str) -> set[str]:
+    """Extract substantive 2-char CJK bigrams and >=3-char alphanumeric tokens for relevance overlap."""
+    tokens: set[str] = set()
+    for run in re.findall(r"[\u4e00-\u9fff]{2,}", text or ""):
+        for i in range(len(run) - 1):
+            bg = run[i : i + 2]
+            if bg not in GENERIC_STOP_BIGRAMS:
+                tokens.add(bg)
+    for word in re.findall(r"[A-Za-z0-9]{3,}", text or ""):
+        tokens.add(word.lower())
+    return tokens
+
+
+def _has_locked_boundary(candidate: dict[str, Any]) -> bool:
+    pool = [
+        candidate.get("paragraph_text") or "",
+        *(candidate.get("yellow_highlights") or []),
+    ]
+    for cm in candidate.get("comments") or []:
+        pool.append(cm.get("author") or "")
+        pool.append(cm.get("text") or "")
+    return bool(LOCKED_BOUNDARY_SOURCE_RE.search(" ".join(pool)))
+
+
 def _evidence_matches_source(
     evidence: str,
     candidate: dict[str, Any],
@@ -154,7 +193,7 @@ def _evidence_matches_source(
     if len(ev_norm) < 2:
         return False, "traceable_evidence is too short (<2 non-space chars)", ev_warnings
 
-    source_chunks: list[str] = [
+    local_chunks: list[str] = [
         candidate.get("paragraph_text") or "",
         *(candidate.get("yellow_highlights") or []),
         *(candidate.get("context_before") or []),
@@ -165,10 +204,13 @@ def _evidence_matches_source(
     for cm in candidate.get("comments") or []:
         c_txt = cm.get("text") or ""
         c_anc = cm.get("anchored_text") or ""
-        source_chunks.append(c_txt)
-        source_chunks.append(c_anc)
+        local_chunks.append(c_txt)
+        local_chunks.append(c_anc)
         cand_extras.append(c_txt)
         cand_extras.append(c_anc)
+
+    local_pool_norm = _norm_ws(" ".join(local_chunks))
+    source_chunks: list[str] = list(local_chunks)
 
     body_map = body_paragraphs_by_idx or {}
     max_body_idx = max(body_map.keys()) if body_map else -1
@@ -205,6 +247,8 @@ def _evidence_matches_source(
     quote_matches = list(QUOTE_RE.finditer(evidence))
     if quote_matches:
         matched_any = False
+        matched_local_quote = False
+        distant_matched_quotes: list[str] = []
         unmatched_anywhere: list[str] = []
         cand_p_idx = candidate.get("paragraph_index")
 
@@ -223,9 +267,14 @@ def _evidence_matches_source(
                 else:
                     break
 
-            in_doc = _quote_segments_match(q, source_norm) or _quote_segments_match(q, full_body_norm)
+            in_local = _quote_segments_match(q, local_pool_norm)
+            in_doc = in_local or _quote_segments_match(q, source_norm) or _quote_segments_match(q, full_body_norm)
             if in_doc:
                 matched_any = True
+                if in_local:
+                    matched_local_quote = True
+                else:
+                    distant_matched_quotes.append(q)
                 if stated_idx is not None and stated_idx in body_map:
                     stated_pool = body_map[stated_idx]
                     if cand_p_idx is not None and stated_idx == cand_p_idx:
@@ -259,6 +308,27 @@ def _evidence_matches_source(
                     ),
                 }
             )
+        # Advisory distant-paragraph relevance check when sole supporting quote(s) are distant
+        if not matched_local_quote and distant_matched_quotes:
+            cand_core = " ".join(
+                [
+                    candidate.get("paragraph_text") or "",
+                    *(candidate.get("yellow_highlights") or []),
+                    *(cm.get("text") or "" for cm in (candidate.get("comments") or [])),
+                ]
+            )
+            cand_tokens = _extract_content_tokens(cand_core)
+            quote_tokens = _extract_content_tokens(" ".join(distant_matched_quotes))
+            if cand_tokens and quote_tokens and not (cand_tokens & quote_tokens):
+                ev_warnings.append(
+                    {
+                        "code": "DISTANT_QUOTE_LOW_RELEVANCE",
+                        "detail": (
+                            "Evidence relies solely on distant paragraph quote(s) with zero lexical/conceptual "
+                            "overlap with the candidate paragraph or boundary; verify the cross-section connection."
+                        ),
+                    }
+                )
         return True, "quoted_snippet_verified", ev_warnings
 
     # 2. Check if any yellow highlight text appears in evidence
@@ -446,16 +516,32 @@ def audit_judgments(
                     }
                 )
 
-            # Advisory warnings for severe-error prevention
+            # Advisory warnings for severe-error prevention (including locked-boundary deletion masking)
             if verdict == "应修改":
-                if DANGEROUS_DELETE_RE.search(handling) and not PRESERVE_HINT_RE.search(handling):
-                    warnings.append(
-                        {
-                            "code": "SEVERE_ERROR_RISK_DELETE",
-                            "candidate_id": cid,
-                            "detail": "handling_direction proposes deleting whole sentence without stating non-losable info to retain.",
-                        }
-                    )
+                if DANGEROUS_DELETE_RE.search(handling):
+                    has_generic_preserve = bool(PRESERVE_HINT_RE.search(handling))
+                    has_boundary_preserve = bool(BOUNDARY_PRESERVE_RE.search(handling))
+                    if _has_locked_boundary(cand) and not (has_generic_preserve and has_boundary_preserve):
+                        warnings.append(
+                            {
+                                "code": "LOCKED_BOUNDARY_DELETION_RISK",
+                                "candidate_id": cid,
+                                "detail": (
+                                    "handling_direction proposes whole-sentence deletion on a locked/restricted "
+                                    "boundary without explicitly preserving the protected clinical/scope/evidence "
+                                    "restriction (generic '保留'+heading/format does not protect the boundary); "
+                                    "reread and verify."
+                                ),
+                            }
+                        )
+                    elif not has_generic_preserve:
+                        warnings.append(
+                            {
+                                "code": "SEVERE_ERROR_RISK_DELETE",
+                                "candidate_id": cid,
+                                "detail": "handling_direction proposes deleting whole sentence without stating non-losable info to retain.",
+                            }
+                        )
                 elif not PRESERVE_HINT_RE.search(handling):
                     warnings.append(
                         {
@@ -495,11 +581,26 @@ def audit_judgments(
                             }
                         )
 
-    # Set-level bijection checks
+    # Set-level bijection checks & reconciliation with declared candidate_groups
     submitted_set = set(submitted_ids)
     missing_ids = [cid for cid in expected_ids if cid not in submitted_set]
     extra_ids = [cid for cid in submitted_ids if cid and cid not in expected_set]
     duplicate_ids = [cid for cid, cnt in seen_counts.items() if cid and cnt > 1]
+    missing_declared_group_ids = sorted(
+        gid for gid in group_ids if gid not in expected_set and gid not in submitted_set
+    )
+
+    for gid in missing_declared_group_ids:
+        warnings.append(
+            {
+                "code": "MISSING_DECLARED_GROUP_CANDIDATE",
+                "candidate_id": gid,
+                "detail": (
+                    f"Declared candidate_groups ID '{gid}' is absent from both extraction and judgments; "
+                    "recover its paragraph anchor before finalizing."
+                ),
+            }
+        )
 
     for mid in missing_ids:
         hard_errors.append(
@@ -544,6 +645,7 @@ def audit_judgments(
             "expected_count": len(expected_ids),
             "submitted_count": len(items),
             "missing_ids": missing_ids,
+            "missing_declared_group_ids": missing_declared_group_ids,
             "extra_ids": extra_ids,
             "duplicate_ids": duplicate_ids,
             "revise_count": revise_count,
