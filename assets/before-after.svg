@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="480" viewBox="0 0 1200 480" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <title>W03 — What changes after checking the context</title>
+  <desc>Illustrative edits show three outcomes. Revise a removable lead-in and a prescription beyond the data. Retain a highlight that limits the finding to the sampled sites. Ranked anchor matching consolidates six highlights into C03-12. Challenge scores progressed from 67 to 71 to 74.67, finishing third of 14.</desc>
+  <rect x=".5" y=".5" width="1199" height="479" rx="16" fill="#FAFBFC" stroke="#E2E8F0"/>
+  <rect x="48" y="34" width="25" height="3" rx="1.5" fill="#AB7833"/>
+  <text x="83" y="41" fill="#7B531D" font-size="13" font-weight="700" letter-spacing="1.4">W03 / BEFORE &amp; AFTER</text>
+  <text x="48" y="82" fill="#142235" font-size="36" font-weight="700" letter-spacing="-.8">What changes after checking the context</text>
+  <text x="48" y="109" fill="#43556E" font-size="16">The Pre-Removal Evidentiary Support Check comes before the Removal Test.</text>
+  <path d="M48 125h1104" stroke="#DCE4EC"/>
+  <g fill="#526279" font-size="11" font-weight="700" letter-spacing="1.15">
+    <text x="64" y="151">FLAGGED TEXT · ILLUSTRATIVE</text>
+    <text x="424" y="151">EDITORIAL JUDGMENT</text>
+  </g>
+  <g fill="#FFFFFF" stroke="#D7E0E9">
+    <rect x="48" y="163" width="724" height="81" rx="10"/>
+    <rect x="48" y="252" width="724" height="81" rx="10"/>
+    <rect x="48" y="341" width="724" height="81" rx="10"/>
+    <rect x="798" y="137" width="354" height="285" rx="12"/>
+  </g>
+  <path d="M405 175v57m0 32v57m0 32v57" stroke="#E2E8F0"/>
+  <g fill="#6D4E24" font-size="12" font-weight="700">
+    <text x="64" y="185">Removable filler</text>
+    <text x="64" y="274">Prescription beyond the evidence</text>
+    <text x="64" y="363">Evidence-backed scientific boundary</text>
+  </g>
+  <rect x="63" y="195" width="114" height="29" rx="5" fill="#FFF0CE"/>
+  <text x="72" y="215" fill="#372915" font-size="15" xml:lang="zh-CN">值得注意的是，</text>
+  <g fill="#142235" font-size="14">
+    <text x="64" y="305">“All sites must adopt the intervention.”</text>
+    <text x="64" y="394">“The association applies only to sampled sites.”</text>
+  </g>
+  <g>
+    <rect x="424" y="174" width="69" height="25" rx="6" fill="#FCE9E4"/>
+    <rect x="424" y="263" width="69" height="25" rx="6" fill="#FCE9E4"/>
+    <rect x="424" y="352" width="69" height="25" rx="6" fill="#E2F4E9"/>
+    <g fill="#8C352A" font-size="13" font-weight="700" text-anchor="middle" xml:lang="zh-CN">
+      <text x="458.5" y="191">应修改</text><text x="458.5" y="280">应修改</text>
+      <text x="458.5" y="369" fill="#226047">应保留</text>
+    </g>
+  </g>
+  <g fill="#35485F" font-size="13.5">
+    <text x="424" y="224">Drop the lead-in and keep the boundary.</text>
+    <text x="424" y="313">Keep the association. Drop the mandate.</text>
+    <text x="424" y="402">Keep the limit to the sampled sites.</text>
+  </g>
+  <text x="820" y="165" fill="#142235" font-size="19" font-weight="700">Ranked group consolidation</text>
+  <text x="820" y="185" fill="#43556E" font-size="13">Six highlights share one candidate ID.</text>
+  <path d="M842 223v9h260v-9m-208 0v9m52-9v9m52-9v9m52-9v9m-78 0v10" fill="none" stroke="#A47A42" stroke-width="1.2"/>
+  <g fill="#FFF5E4" stroke="#E8D8BB">
+    <rect x="824" y="198" width="36" height="25" rx="5"/><rect x="876" y="198" width="36" height="25" rx="5"/>
+    <rect x="928" y="198" width="36" height="25" rx="5"/><rect x="980" y="198" width="36" height="25" rx="5"/>
+    <rect x="1032" y="198" width="36" height="25" rx="5"/><rect x="1084" y="198" width="36" height="25" rx="5"/>
+    <rect x="921" y="242" width="102" height="24" rx="6"/>
+  </g>
+  <g fill="#704C1D" font-size="12" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">
+    <text x="842" y="215">1</text><text x="894" y="215">2</text><text x="946" y="215">3</text>
+    <text x="998" y="215">4</text><text x="1050" y="215">5</text><text x="1102" y="215">6</text>
+    <text x="972" y="258">C03-12</text>
+  </g>
+  <path d="M820 282h308" stroke="#DCE4EC"/>
+  <text x="820" y="305" fill="#7B531D" font-size="11" font-weight="700" letter-spacing="1.25">CHALLENGE SCORE PROGRESSION</text>
+  <text x="820" y="330" fill="#142235" font-size="22" font-weight="700">74.67 pts · #3 / 14</text>
+  <path d="M824 405h298m-298-24h298m-298-24h298" stroke="#E8EDF2"/>
+  <path d="M842 400l130-19 130-17" fill="none" stroke="#A8712C" stroke-width="2"/>
+  <g fill="#FFF9EF" stroke="#966125" stroke-width="1.6">
+    <circle cx="842" cy="400" r="4"/><circle cx="972" cy="381" r="4"/><circle cx="1102" cy="364" r="4"/>
+  </g>
+  <g fill="#704C1D" font-size="11" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">
+    <text x="842" y="390">67</text><text x="972" y="371">71</text><text x="1102" y="354">74.67</text>
+  </g>
+  <text x="48" y="451" fill="#43556E" font-size="13">Each decision records what to change or preserve and cites the supporting passage.</text>
+</svg>

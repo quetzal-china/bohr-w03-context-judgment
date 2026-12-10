@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="500" viewBox="0 0 1200 500" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <title>W03 architecture — From manuscript to audited judgment</title>
+  <desc>The extractor ranks highlighted group anchors and indexes manuscript context. Drafting checks evidentiary support before applying the Removal Test. The audit verifies each quote against its paragraph locator and returns hard errors for revision before JSON and Markdown are written.</desc>
+  <defs>
+    <marker id="w03a-forward" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0l8 4-8 4z" fill="#80602C"/>
+    </marker>
+    <marker id="w03a-return" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0l8 4-8 4z" fill="#A05444"/>
+    </marker>
+  </defs>
+  <rect x=".5" y=".5" width="1199" height="499" rx="16" fill="#FAFBFC" stroke="#E2E8F0"/>
+  <rect x="48" y="39" width="25" height="3" rx="1.5" fill="#AB7833"/>
+  <text x="83" y="46" fill="#7B531D" font-size="13" font-weight="700" letter-spacing="1.4">W03 / SYSTEM ARCHITECTURE</text>
+  <text x="48" y="94" fill="#142235" font-size="36" font-weight="700" letter-spacing="-.8">From manuscript to audited judgment</text>
+  <text x="48" y="124" fill="#43556E" font-size="17">Full Word context informs each verdict. The audit checks whether its evidence can be traced.</text>
+  <path d="M48 146h1104" stroke="#DCE4EC"/>
+  <g fill="#FFFFFF" stroke="#D7E0E9">
+    <rect x="48" y="166" width="340" height="165" rx="12"/>
+    <rect x="430" y="166" width="340" height="165" rx="12" fill="#FFF9ED" stroke="#E8D6B4"/>
+    <rect x="812" y="166" width="340" height="165" rx="12"/>
+  </g>
+  <g fill="#F2E3C9">
+    <rect x="68" y="182" width="30" height="26" rx="6"/><rect x="450" y="182" width="30" height="26" rx="6"/>
+    <rect x="832" y="182" width="30" height="26" rx="6"/>
+  </g>
+  <g fill="#704C1D" font-size="12" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">
+    <text x="83" y="200">01</text><text x="465" y="200">02</text><text x="847" y="200">03</text>
+  </g>
+  <g fill="#142235" font-size="18" font-weight="700">
+    <text x="109" y="201">Extract &amp; rank anchors</text>
+    <text x="491" y="201">Judge in context</text>
+    <text x="873" y="201">Verify &amp; audit</text>
+  </g>
+  <g fill="#7B531D" font-size="13" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">
+    <text x="68" y="232">extract_candidates.py</text>
+    <text x="450" y="232">judgments_draft.json</text>
+    <text x="832" y="232">verify_judgments.py</text>
+  </g>
+  <path d="M68 247h300m82 0h300m82 0h300" stroke="#DCE4EC"/>
+  <g fill="#43556E" font-size="14">
+    <text x="68" y="272">DOCX + input.json → paragraph index</text>
+    <text x="68" y="292">Highlights, comments and author locks</text>
+    <text x="68" y="312">Ranked matching for candidate groups</text>
+    <text x="450" y="272">Pre-Removal Evidentiary Support Check</text>
+    <text x="450" y="292">Removal Test for the highlight itself</text>
+    <text x="450" y="312">One binary verdict per candidate or group</text>
+    <text x="832" y="272">Per-quote paragraph locator verification</text>
+    <text x="832" y="292">One entry per ID and six judgment fields</text>
+    <text x="832" y="312">Blocks split groups and rewritten prose</text>
+  </g>
+  <g fill="none" stroke="#80602C" stroke-width="1.5" marker-end="url(#w03a-forward)">
+    <path d="M389 246h35"/><path d="M771 246h35"/><path d="M1090 332v47"/>
+  </g>
+  <path d="M958 332v35H600v-31" fill="none" stroke="#A05444" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#w03a-return)"/>
+  <text x="776" y="360" text-anchor="middle" fill="#873F31" font-size="12" font-weight="600">Hard errors → revise draft</text>
+  <text x="1077" y="361" text-anchor="end" fill="#705324" font-size="12" font-weight="600">Audit passed</text>
+  <rect x="48" y="382" width="1104" height="50" rx="10" fill="#FFFFFF" stroke="#D7E0E9"/>
+  <rect x="68" y="394" width="30" height="26" rx="6" fill="#F2E3C9"/>
+  <text x="83" y="412" text-anchor="middle" fill="#704C1D" font-size="12" font-weight="700" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">04</text>
+  <text x="109" y="413" fill="#142235" font-size="16" font-weight="700">Write audited outputs</text>
+  <text x="334" y="412" fill="#7B531D" font-size="13" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">write_w03_outputs.py</text>
+  <text x="1132" y="412" text-anchor="end" fill="#43556E" font-size="13" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">result.json · judgment_report.md</text>
+  <path d="M48 450h1104" stroke="#DCE4EC"/>
+  <text x="48" y="474" fill="#7B531D" font-size="12" font-weight="700" letter-spacing="1.1">RESULT CONTRACT</text>
+  <text x="220" y="474" fill="#43556E" font-size="13" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">case_id · result · evidence · status · uncertainties</text>
+</svg>
