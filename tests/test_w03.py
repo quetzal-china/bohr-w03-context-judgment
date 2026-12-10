@@ -748,6 +748,79 @@ def test_v5_missing_declared_group_id_flagged_for_anchor_recovery(tmp_path: Path
     )
 
 
+@pytest.mark.parametrize(
+    ("has_judgments", "old_audit", "status_override", "expected_status"),
+    [
+        (True, False, None, "部分完成"),
+        (True, True, "成功", "部分完成"),
+        (False, False, None, "无法判断"),
+        (False, True, "失败", "失败"),
+    ],
+)
+def test_writer_reports_group_missing_from_real_extraction(
+    tmp_path: Path,
+    has_judgments: bool,
+    old_audit: bool,
+    status_override: str | None,
+    expected_status: str,
+) -> None:
+    input_json_path, docx_path, _ = build_c01_fixture(tmp_path)
+    meta = json.loads(input_json_path.read_text(encoding="utf-8"))
+    if has_judgments:
+        draft = make_valid_c01_judgments()
+    else:
+        sha = build_synthetic_docx(docx_path, _w_para(_w_run("本节没有候选标注。")), [])
+        meta["material"]["sha256"] = sha
+        meta["candidate_groups"] = []
+        draft = {"case_id": "C01", "judgments": []}
+    meta["candidate_groups"].append({"id": "C01-9", "paragraph_anchor": "原稿中缺少的分组锚点"})
+    extracted = ec.extract_candidates(docx_path, input_meta=meta)
+    assert "C01-9" not in extracted["candidate_ids"]
+    audit = vj.audit_judgments(extracted, draft)
+    assert audit["passed"] is True
+    assert audit["summary"]["missing_declared_group_ids"] == ["C01-9"]
+    if old_audit:
+        del audit["summary"]["missing_declared_group_ids"]
+        audit["warnings"] = [
+            w for w in audit["warnings"] if w["code"] != "MISSING_DECLARED_GROUP_CANDIDATE"
+        ]
+    extracted_path = tmp_path / "extracted.json"
+    draft_path = tmp_path / "draft.json"
+    audit_path = tmp_path / "audit.json"
+    for path, value in [(extracted_path, extracted), (draft_path, draft), (audit_path, audit)]:
+        path.write_text(json.dumps(value), encoding="utf-8")
+    out_json = tmp_path / "result.json"
+    out_md = tmp_path / "report.md"
+    command = [
+        sys.executable, str(SCRIPTS_DIR / "write_w03_outputs.py"),
+        "--extracted", str(extracted_path), "--judgments", str(draft_path),
+        "--out-json", str(out_json), "--out-md", str(out_md),
+    ]
+    if old_audit:
+        command.extend(["--audit", str(audit_path)])
+    if status_override:
+        command.extend(["--status", status_override])
+    subprocess.run(command, capture_output=True, check=True)
+
+    payload = json.loads(out_json.read_text(encoding="utf-8"))
+    assert payload["status"] == expected_status
+    assert payload["evidence"]["candidate_groups_applied"] == (["C01-8"] if has_judgments else [])
+    assert payload["result"]["total_candidates"] == (3 if has_judgments else 0)
+    group_notes = [note for note in payload["uncertainties"] if "C01-9" in note]
+    assert len(group_notes) == 1 and "交付缺少该组判别" in group_notes[0]
+    assert group_notes[0] in out_md.read_text(encoding="utf-8")
+
+
+def test_writer_does_not_report_empty_passing_audit_as_success() -> None:
+    extracted = {"case_id": "C01", "candidate_ids": [], "candidates": []}
+    draft = {"case_id": "C01", "judgments": []}
+    audit = vj.audit_judgments(extracted, draft)
+    assert audit["passed"] is True
+    payload = wo.build_result_payload(extracted, draft, audit)
+    assert payload["status"] == "无法判断"
+    assert "本次未生成任何候选判别。" in payload["uncertainties"]
+
+
 def test_v5_distant_unrelated_quote_warns_while_relevant_cross_section_quote_stays_clean(tmp_path: Path) -> None:
     """Sole distant quote with zero conceptual overlap triggers advisory WARN; relevant cross-section quote stays clean."""
     docx_path = tmp_path / "distant_relevance.docx"

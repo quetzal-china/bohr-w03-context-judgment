@@ -6,8 +6,8 @@ Produces:
    case_id, result, evidence, status, uncertainties.
 2. Human-verifiable Markdown judgment table (--out-md).
 
-Runs verify_judgments.audit_judgments automatically unless --skip-audit is passed,
-refusing to mark status="成功" if hard audit errors remain.
+Uses the supplied audit report or runs verify_judgments.audit_judgments.
+Checks declared group coverage before marking a result complete.
 """
 
 from __future__ import annotations
@@ -62,6 +62,12 @@ def build_result_payload(
 
     revise_count = sum(1 for it in normalized_items if it["verdict"] == "应修改")
     keep_count = sum(1 for it in normalized_items if it["verdict"] == "应保留")
+    declared_group_ids = list(dict.fromkeys(
+        group["id"] for group in (extracted.get("candidate_groups") or []) if group.get("id")
+    ))
+    extracted_ids = order_index.keys() | {c["candidate_id"] for c in (extracted.get("candidates") or [])}
+    judged_ids = {item["candidate_id"] for item in normalized_items}
+    missing_groups = set(declared_group_ids) - extracted_ids - judged_ids
 
     unc_list: list[str] = list(uncertainties or [])
     if extracted.get("sha256_match") is False:
@@ -75,12 +81,21 @@ def build_result_payload(
             "按不扩大候选范围原则未纳入判别清单。"
         )
     for w in audit_report.get("warnings") or []:
+        if w["code"] == "MISSING_DECLARED_GROUP_CANDIDATE" and w["candidate_id"] in missing_groups:
+            continue
         unc_list.append(f"[{w['code']}] {w['candidate_id']}: {w['detail']}")
 
-    if status_override:
+    for group_id in sorted(missing_groups):
+        unc_list.append(f"声明分组 {group_id} 未从 Word 原文中定位，交付缺少该组判别。")
+    if not normalized_items:
+        unc_list.append("本次未生成任何候选判别。")
+
+    if status_override and status_override != "成功":
         status = status_override
+    elif missing_groups:
+        status = "部分完成" if normalized_items else "无法判断"
     elif audit_report.get("passed"):
-        status = "成功"
+        status = "成功" if normalized_items else "无法判断"
     elif normalized_items:
         status = "部分完成"
         unc_list.append(
@@ -117,7 +132,7 @@ def build_result_payload(
             "expected_sha256": extracted.get("expected_sha256"),
             "sha256_match": extracted.get("sha256_match"),
             "candidate_groups_applied": [
-                g["id"] for g in (extracted.get("candidate_groups") or []) if g.get("id")
+                group_id for group_id in declared_group_ids if group_id in extracted_ids
             ],
             "audit_passed": bool(audit_report.get("passed")),
             "audit_summary": audit_report.get("summary", {}),
@@ -174,7 +189,9 @@ def main() -> int:
     parser.add_argument("--judgments", required=True, help="Path to verified judgments JSON")
     parser.add_argument("--audit", default=None, help="Optional pre-computed audit_report.json")
     parser.add_argument("--case-id", default=None, help="Optional case_id override")
-    parser.add_argument("--status", default=None, help="Optional explicit status override")
+    parser.add_argument(
+        "--status", default=None, help="Optional explicit status; 成功 requires a complete, nonempty result."
+    )
     parser.add_argument("--uncertainty", action="append", default=[], help="Optional uncertainty note (repeatable)")
     parser.add_argument("--out-json", required=True, help="Output JSON path (e.g. /app/output/result.json)")
     parser.add_argument("--out-md", default=None, help="Optional readable Markdown report path")

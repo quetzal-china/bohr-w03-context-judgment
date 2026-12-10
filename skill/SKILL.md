@@ -64,7 +64,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 /skills/weekly-skill/scripts/verify_judgments.
   --judgments /app/work/judgments_draft.json \
   --out /app/work/audit_report.json
 ```
-有 `hard_errors` 时修复并重跑。对锁定边界、分组缺项和引文类 `warnings` 回查原文：确认修改方向完整保留被锁定的信息，按声明的段首锚点和组成员找回漏项，并核对引文出处及其与结论的关系。若确实缺少分组原文，在 `uncertainties` 记录缺项及影响。
+有 `hard_errors` 时修复并重跑。对锁定边界、分组缺项和引文类 `warnings` 回查原文：确认修改方向完整保留被锁定的信息，按声明的段首锚点和组成员找回漏项，并核对引文出处及其与结论的关系。
 
 ### Step 4：生成最终结构化交付物
 审计通过后，写出符合统一外层字段契约的 `/app/output/result.json`（`allow_nan=False`）及可读 Markdown 判别表：
@@ -77,6 +77,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 /skills/weekly-skill/scripts/write_w03_outputs
   --out-json /app/output/result.json \
   --out-md /app/output/judgment_report.md
 ```
+
+若声明的组仍未找到原文锚点，写出脚本会自动记录组 ID 及其缺项影响。有已完成的判别时标为“部分完成”，没有判别时标为“无法判断”。
 
 ## 异常处理与诚实记录
 - **SHA-256 不匹配或存在未编号黄色高亮**：脚本自动记录到 `uncertainties`，绝不扩项。
