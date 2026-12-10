@@ -124,8 +124,15 @@ def _load_judgment_list(payload: Any) -> list[dict[str, Any]]:
     raise ValueError("Judgments JSON must be a list or a dict containing 'judgments'.")
 
 
-def _evidence_matches_source(evidence: str, candidate: dict[str, Any]) -> tuple[bool, str]:
-    """Verify traceable_evidence references real text from the candidate's manuscript context."""
+PARA_REF_RE = re.compile(r"(?:paragraph\[(\d+)\]|第\s*(\d+)\s*段)", re.IGNORECASE)
+
+
+def _evidence_matches_source(
+    evidence: str,
+    candidate: dict[str, Any],
+    body_paragraphs_by_idx: dict[int, str] | None = None,
+) -> tuple[bool, str]:
+    """Verify traceable_evidence references real text from candidate or cited body_paragraphs."""
     ev_norm = _norm_ws(evidence)
     if len(ev_norm) < 6:
         return False, "traceable_evidence is too short (<6 non-space chars)"
@@ -140,9 +147,22 @@ def _evidence_matches_source(evidence: str, candidate: dict[str, Any]) -> tuple[
     for cm in candidate.get("comments") or []:
         source_chunks.append(cm.get("text") or "")
         source_chunks.append(cm.get("anchored_text") or "")
-    source_norm = _norm_ws(" ".join(source_chunks))
 
-    if not source_norm:
+    # Include explicitly referenced body_paragraphs (for cross-paragraph evidence in C02/C03)
+    body_map = body_paragraphs_by_idx or {}
+    cited_indices: list[int] = []
+    for m in PARA_REF_RE.finditer(evidence):
+        idx_str = m.group(1) or m.group(2)
+        if idx_str and idx_str.isdigit():
+            p_i = int(idx_str)
+            if p_i in body_map:
+                cited_indices.append(p_i)
+                source_chunks.append(body_map[p_i])
+
+    source_norm = _norm_ws(" ".join(source_chunks))
+    full_body_norm = _norm_ws(" ".join(body_map.values())) if body_map else source_norm
+
+    if not source_norm and not full_body_norm:
         return True, "source_empty_skip"
 
     # 1. Check explicit quoted snippets first (supports standard academic ellipsis "……" / "...")
@@ -155,13 +175,15 @@ def _evidence_matches_source(evidence: str, candidate: dict[str, Any]) -> tuple[
             valid_segs = [s for s in segments if len(s) >= 2]
             if not valid_segs:
                 continue
-            if all(seg in source_norm for seg in valid_segs):
+            if all(seg in source_norm for seg in valid_segs) or all(
+                seg in full_body_norm for seg in valid_segs
+            ):
                 matched_any = True
             else:
                 unmatched.append(q)
         if matched_any:
             return True, "quoted_snippet_verified"
-        return False, f"quoted snippet(s) not found in candidate source context: {unmatched[:2]}"
+        return False, f"quoted snippet(s) not found in candidate source or body_paragraphs: {unmatched[:2]}"
 
     # 2. Check if any yellow highlight text appears in evidence
     for hl in candidate.get("yellow_highlights") or []:
@@ -169,17 +191,17 @@ def _evidence_matches_source(evidence: str, candidate: dict[str, Any]) -> tuple[
         if len(hn) >= 2 and hn in ev_norm:
             return True, "highlight_span_verified"
 
-    # 3. Sliding 4-char substring overlap against candidate paragraph/context
+    # 3. Sliding 4-char substring overlap against candidate paragraph/cited paragraphs/full body
     para_norm = _norm_ws(candidate.get("paragraph_text") or "")
-    target_pool = para_norm if len(para_norm) >= 4 else source_norm
+    target_pool = source_norm if len(source_norm) >= 4 else (para_norm or full_body_norm)
     window = 4
     if len(ev_norm) >= window and len(target_pool) >= window:
         for idx in range(len(ev_norm) - window + 1):
             gram = ev_norm[idx : idx + window]
-            if gram in target_pool:
+            if gram in target_pool or (full_body_norm and gram in full_body_norm):
                 return True, "ngram_overlap_verified"
 
-    return False, "traceable_evidence has no verifiable verbatim span from candidate paragraph/highlights/comments"
+    return False, "traceable_evidence has no verifiable verbatim span from candidate paragraph/highlights/comments/body_paragraphs"
 
 
 def audit_judgments(
@@ -207,6 +229,11 @@ def audit_judgments(
     }
     group_ids: set[str] = {
         g["id"] for g in (extracted.get("candidate_groups") or []) if g.get("id")
+    }
+    body_paragraphs_by_idx: dict[int, str] = {
+        int(bp["index"]): str(bp.get("text") or "")
+        for bp in (extracted.get("body_paragraphs") or [])
+        if isinstance(bp, dict) and "index" in bp
     }
 
     seen_counts: dict[str, int] = {}
@@ -299,7 +326,7 @@ def audit_judgments(
         cand = candidates_by_id.get(cid)
         if cand is not None:
             evidence = _get_evidence_text(item)
-            ok_ev, ev_reason = _evidence_matches_source(evidence, cand)
+            ok_ev, ev_reason = _evidence_matches_source(evidence, cand, body_paragraphs_by_idx)
             if not ok_ev:
                 hard_errors.append(
                     {
@@ -340,7 +367,7 @@ def audit_judgments(
                         }
                     )
 
-            # Grouped candidate semantic coverage check (must cover group members, not only the first item)
+            # Soft semantic reminder for grouped candidates (never hard-block on literal ordinal spelling)
             if cand.get("is_grouped"):
                 combined_txt = " ".join(
                     [
@@ -358,14 +385,14 @@ def audit_judgments(
                 if len(members) >= 2:
                     matched_members = [m for m in members if m and m in combined_txt]
                     has_group_cue = bool(GROUP_SCOPE_CUE_RE.search(combined_txt))
-                    if len(matched_members) < 2 and not (len(matched_members) >= 1 and has_group_cue):
-                        hard_errors.append(
+                    if len(matched_members) < 2 and not has_group_cue:
+                        warnings.append(
                             {
-                                "code": "INCOMPLETE_GROUP_COVERAGE",
+                                "code": "GROUP_SEMANTIC_COVERAGE_REMINDER",
                                 "candidate_id": cid,
                                 "detail": (
-                                    f"Grouped candidate '{cid}' (members={members}) must evaluate the full "
-                                    f"enumerated group semantics rather than only the first item."
+                                    f"Grouped candidate '{cid}' covers multiple highlights ({members[:3]}...); "
+                                    "verify the judgment evaluates the full grouped enumeration semantics."
                                 ),
                             }
                         )

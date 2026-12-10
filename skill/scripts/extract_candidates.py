@@ -726,6 +726,14 @@ def extract_candidates(
         ],
         "author_requirements": dedup_reqs,
         "author_lock_summary": author_lock_summary,
+        "body_paragraphs": [
+            {
+                "index": p["paragraph_index"],
+                "section_heading": p["section_heading"],
+                "text": p["text"],
+            }
+            for p in paragraphs
+        ],
         "candidates": ordered_candidates,
         "unlabeled_yellow_paragraphs": unlabeled_yellow_paragraphs,
         "tables_count": len(tables),

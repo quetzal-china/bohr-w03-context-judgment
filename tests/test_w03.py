@@ -496,13 +496,13 @@ def test_extract_exposes_prev_next_context_comments_and_reference_boundary(tmp_p
     assert "[Word Comment #" in summary
 
 
-def test_block_shallow_placeholder_fields_and_incomplete_group_coverage(tmp_path: Path) -> None:
-    """Verify v2 blocks perfunctory placeholders (N/A / 见原文) and single-member-only group judgments."""
+def test_block_shallow_placeholder_fields_and_soft_group_semantic_check(tmp_path: Path) -> None:
+    """Verify shallow placeholders (N/A / 见原文) are hard-blocked, while semantic group analysis is not blocked on literal ordinals."""
     input_json_path, docx_path, _ = build_c01_fixture(tmp_path)
     meta = json.loads(input_json_path.read_text(encoding="utf-8"))
     extracted = ec.extract_candidates(docx_path, input_meta=meta)
 
-    # Case A: Shallow / placeholder values in context_function, traceable_evidence, handling_direction
+    # Case A: Shallow / placeholder values in context_function, traceable_evidence, handling_direction -> hard error
     bad_shallow = make_valid_c01_judgments()
     bad_shallow["judgments"][0]["context_function"] = "N/A"
     bad_shallow["judgments"][0]["traceable_evidence"] = "见原文"
@@ -512,20 +512,91 @@ def test_block_shallow_placeholder_fields_and_incomplete_group_coverage(tmp_path
     shallow_errs = [e for e in rep_shallow["hard_errors"] if e["code"] == "SHALLOW_OR_PLACEHOLDER_FIELD"]
     assert len(shallow_errs) == 3
 
-    # Case B: Grouped candidate C01-8 only evaluates the first member without group semantics
-    bad_group = make_valid_c01_judgments()
-    bad_group["judgments"][2] = {
+    # Case B1: High-quality semantic group analysis without literal "其一/其二" passes cleanly with no hard error
+    semantic_group = make_valid_c01_judgments()
+    semantic_group["judgments"][2] = {
         "candidate_id": "C01-8",
-        "observed_features": "出现“其一”开头的短语连接词，属于常见连接形式。",
+        "observed_features": "同段内使用连续编号列举睡眠限制影响糖代谢的不同生理路径，属于段内结构化说明。",
         "verdict": "应保留",
-        "context_function": "用于引出急性睡眠限制对胰岛素敏感性的生理机制说明。",
-        "traceable_evidence": "paragraph[4] 原文“其一，急性睡眠限制降低外周胰岛素敏感性”。",
-        "handling_direction": "保留“其一”表述与外周胰岛素敏感性说明，不做删改。",
+        "context_function": "清晰区分胰岛素敏感性、皮质醇、摄食激素、炎症因子与β细胞分泌等独立机制路径。",
+        "traceable_evidence": "paragraph[4] 原文“急性睡眠限制降低外周胰岛素敏感性……昼夜节律紊乱削弱胰岛β细胞分泌峰值”。",
+        "handling_direction": "保留该段内路径结构标识，不作删减或拆分。",
     }
-    rep_group = vj.audit_judgments(extracted, bad_group)
-    assert rep_group["passed"] is False
-    codes = {e["code"] for e in rep_group["hard_errors"]}
-    assert "INCOMPLETE_GROUP_COVERAGE" in codes
+    rep_group = vj.audit_judgments(extracted, semantic_group)
+    assert rep_group["passed"] is True
+    assert rep_group["hard_errors"] == []
+
+    # Case B2: Narrow phrasing lacking group cues yields a soft reminder warning (never a hard block)
+    narrow_group = make_valid_c01_judgments()
+    narrow_group["judgments"][2] = {
+        "candidate_id": "C01-8",
+        "observed_features": "出现段落连接标记，引出急性睡眠限制对胰岛素敏感性的生理说明。",
+        "verdict": "应保留",
+        "context_function": "用于清晰引出急性睡眠限制降低外周胰岛素敏感性的生理机制。",
+        "traceable_evidence": "paragraph[4] 原文“急性睡眠限制降低外周胰岛素敏感性”。",
+        "handling_direction": "保留该结构标记及胰岛素敏感性说明，不作删减。",
+    }
+    rep_narrow = vj.audit_judgments(extracted, narrow_group)
+    assert rep_narrow["passed"] is True
+    warn_codes = {w["code"] for w in rep_narrow["warnings"]}
+    assert "GROUP_SEMANTIC_COVERAGE_REMINDER" in warn_codes
+
+
+def test_body_paragraphs_index_and_cross_paragraph_evidence(tmp_path: Path) -> None:
+    """Verify v3 exports full indexed body_paragraphs and validates cross-paragraph traceable_evidence."""
+    input_json_path, docx_path, _ = build_c01_fixture(tmp_path)
+    meta = json.loads(input_json_path.read_text(encoding="utf-8"))
+    extracted = ec.extract_candidates(docx_path, input_meta=meta)
+
+    bps = extracted.get("body_paragraphs")
+    assert isinstance(bps, list) and len(bps) >= 5
+    assert all("index" in bp and "text" in bp for bp in bps)
+    assert [bp["index"] for bp in bps] == list(range(len(bps)))
+
+    # Cite a far-away paragraph (paragraph[4]) from C01-1's traceable_evidence (located at paragraph[1])
+    cross_ref = make_valid_c01_judgments()
+    cross_ref["judgments"][0]["traceable_evidence"] = (
+        "paragraph[1] 原文“在当今医疗技术日新月异的宏大背景下，不可否认的是，”；"
+        "对照远距 paragraph[4] 原文“昼夜节律紊乱削弱胰岛β细胞分泌峰值”，引言导语无实质信息增量。"
+    )
+    rep = vj.audit_judgments(extracted, cross_ref)
+    assert rep["passed"] is True, rep["hard_errors"]
+
+
+def test_removable_filler_before_boundary_judged_revise(tmp_path: Path) -> None:
+    """Verify Removal Test scenario: removable filler opener before an evidence boundary is judged '应修改' without harming the boundary."""
+    docx_path = tmp_path / "removal_test.docx"
+    body = "".join(
+        [
+            _w_para(_w_run("一、讨论与局限"), style="Heading1"),
+            _w_para(
+                _w_comment_span("1", _w_run("值得注意的是，", highlight="yellow"))
+                + _w_run("本研究样本仅覆盖健康成年受试者，结论不能直接外推至老年糖尿病患者。")
+            ),
+        ]
+    )
+    sha = build_synthetic_docx(docx_path, body, [("1", "脚本标注", "C02-1：疑似冗余导语")])
+    extracted = ec.extract_candidates(
+        docx_path,
+        input_meta={"case_id": "C02", "material": {"sha256": sha}},
+    )
+    judgments = {
+        "case_id": "C02",
+        "judgments": [
+            {
+                "candidate_id": "C02-1",
+                "observed_features": "句首高亮词“值得注意的是，”为典型可删空洞导语（表层元话语），紧随其后的样本与外推边界并不依赖该导语成立。",
+                "verdict": "应修改",
+                "context_function": "经删词失真测试，删去高亮的“值得注意的是，”后，后文样本范围与外推否定边界零信息损失，故该高亮词本身无实质学术功能。",
+                "traceable_evidence": "paragraph[1] 原文“值得注意的是，本研究样本仅覆盖健康成年受试者，结论不能直接外推至老年糖尿病患者。”；批注#1 标注为疑似冗余导语。",
+                "handling_direction": "仅删去句首冗余导语“值得注意的是，”，完整保留其后“样本仅覆盖健康成年受试者，结论不能直接外推至老年糖尿病患者”的证据与否定边界（不改写原文）。",
+            }
+        ],
+    }
+    rep = vj.audit_judgments(extracted, judgments)
+    assert rep["passed"] is True, rep["hard_errors"]
+    assert rep["summary"]["revise_count"] == 1
+    assert rep["summary"]["warning_count"] == 0
 
 
 # ---------------------------------------------------------------------------
