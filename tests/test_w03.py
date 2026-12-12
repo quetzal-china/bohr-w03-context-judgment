@@ -107,6 +107,12 @@ def build_synthetic_docx(
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
         "</Relationships>"
     )
+    document_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>'
+        "</Relationships>"
+    )
 
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -114,6 +120,7 @@ def build_synthetic_docx(
         zf.writestr("_rels/.rels", rels)
         zf.writestr("word/document.xml", document_xml)
         if comments:
+            zf.writestr("word/_rels/document.xml.rels", document_rels)
             zf.writestr("word/comments.xml", comments_xml)
 
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -494,6 +501,31 @@ def test_extract_exposes_prev_next_context_comments_and_reference_boundary(tmp_p
     assert "[Prev Paragraph]" in summary
     assert "[Next Paragraph]" in summary
     assert "[Word Comment #" in summary
+
+
+def test_standalone_author_lock_stays_visible_with_two_candidate_comments(tmp_path: Path) -> None:
+    opening = "值得说明的是，"
+    condition = "在逐级升温时，"
+    sentence = _w_comment_span("3", _w_comment_span("1", _w_run(opening, highlight="yellow")))
+    sentence += _w_run("本节试验中，")
+    sentence += _w_comment_span("2", _w_run(condition, highlight="yellow"))
+    sentence += _w_run("试样的损耗峰移向高频。")
+    docx = tmp_path / "manuscript.docx"
+    build_synthetic_docx(docx, _w_para(sentence), [
+        ("1", "编辑", "F01-1 段首表达"),
+        ("2", "编辑", "F01-2 条件表达"),
+        ("3", "作者", "此标注措辞是连载校样约定，锁定并须原样保留。"),
+    ])
+
+    extracted = ec.extract_candidates(docx, input_meta={"case_id": "F01"})
+    assert extracted["candidate_ids"] == ["F01-1", "F01-2"]
+    first, second = extracted["candidates"]
+    assert first["yellow_highlights"] == [opening]
+    assert second["yellow_highlights"] == [condition]
+    assert [cm["comment_id"] for cm in first["comments"]] == ["1", "3"]
+    assert [cm["comment_id"] for cm in second["comments"]] == ["2", "3"]
+    assert first["comments"][-1]["anchored_text"] == opening
+    assert "[Word Comment #3 作者] (on: 值得说明的是，)" in ec.render_summary(extracted)
 
 
 def test_block_shallow_placeholder_fields_and_soft_group_semantic_check(tmp_path: Path) -> None:

@@ -731,6 +731,20 @@ def extract_candidates(
 
     ordered_ids = sorted(candidates.keys(), key=candidate_sort_key)
     ordered_candidates = [candidates[cid] for cid in ordered_ids]
+    for candidate in ordered_candidates:
+        index = candidate["paragraph_index"]
+        if index is None:
+            continue
+        # Keep separately anchored editorial comments after ranking the ID matches.
+        matched = candidate["comments"]
+        comments = [
+            cm for cm in paragraphs[index]["comments"]
+            if cm in matched or not _extract_ids_from_text(cm["text"], case_prefix=case_id)
+        ]
+        candidate["comments"] = comments
+        candidate["matched_comments_full"] = [
+            f"#{cm['comment_id']} ({cm['author'] or 'unknown'}): {cm['text']}" for cm in comments
+        ]
 
     # Build top-of-document author lock & scope summary
     dedup_reqs: list[str] = []

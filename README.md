@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Bohrium_Live-%233%20%2F%2014%20(Podium)%20%C2%B7%2074.67-16a34a?style=flat-square&logo=github" alt="Bohrium Rank #3 / 14 · 74.67" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/Dependencies-Pure%20Stdlib%20(Zero%20docx%2Fcv2)-0ea5e9?style=flat-square" alt="Pure Python Stdlib" />
-  <img src="https://img.shields.io/badge/Pytest-25%2F25%20Passed-22c55e?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 25/25 Passed" />
+  <img src="https://img.shields.io/badge/Pytest-26%2F26%20Passed-22c55e?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 26/26 Passed" />
   <img src="https://img.shields.io/badge/Harbor_Pack-PASS%20(7%20files)-6366f1?style=flat-square" alt="Harbor Pack Checked" />
   <img src="https://img.shields.io/badge/Challenge-Bohrium%20Dec%202026%20Open%20Submission-f59e0b?style=flat-square" alt="Bohrium Challenge Submission" />
 </p>
@@ -212,7 +212,7 @@ bohr-w03-context-judgment/
 │   ├── before-after.svg                    # 语境判别效果对比图
 │   └── architecture.svg                    # 5 步确定性闭环架构图
 ├── tests/
-│   └── test_w03.py                         # 25 项端到端、排序锚定、逐引文核验与零依赖回归测试
+│   └── test_w03.py                         # 26 项端到端、排序锚定、逐引文核验与零依赖回归测试
 └── tools/
     └── pack_check.py                       # Harbor 纯 UTF-8 / 纯 stdlib AST 静态合规检查
 ```
