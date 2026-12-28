@@ -38,6 +38,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 /skills/weekly-skill/scripts/extract_candidate
 1. 完整阅读 `/app/work/candidates_summary.txt`，跨节远距回查（结果/讨论/局限/命题/伦理）时直接查阅 `/app/work/candidates_extracted.json` 中的 `body_paragraphs`。
 2. 按上文逐项判断。组内序数须连同各自引出的内容一起读，说明它们的顺序、区别或衔接作用，再给一个组结论。更多语境示例见 [判别参考](references/CONTEXT_JUDGMENT_RUBRIC.md)。
    - `traceable_evidence` 优先引用候选所在句、相邻段或任务指定锚点中直接支持判断的原文短摘。每条引文前标自己的 `paragraph[i]`；若结论依赖跨节依据，先指明候选中的主张，再补引相应结果、局限或作者锁定并说明两者关系。
+   - 同段出现相同短语时，按高亮和批注的段内字符范围（从 0 起，含起点、不含终点）核对锁定位置，用相邻原文区别两处。
 3. 将草稿写入 `/app/work/judgments_draft.json`：
 ```json
 {

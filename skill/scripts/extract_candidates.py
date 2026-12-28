@@ -183,7 +183,7 @@ def parse_paragraph(
     """Parse a single <w:p> element, tracking highlights (with char spans) and comment spans."""
     text_parts: list[str] = []
     highlights: list[dict[str, Any]] = []
-    comment_anchors: dict[str, list[str]] = {}
+    comment_ranges: dict[str, list[int]] = {}
     referenced_cids: set[str] = set(active_comments)
     cursor = 0
     prev_hl_color: str | None = None
@@ -196,7 +196,6 @@ def parse_paragraph(
             if cid:
                 active_comments.add(cid)
                 referenced_cids.add(cid)
-                comment_anchors.setdefault(cid, [])
             return
         if tag == f"{W}commentRangeEnd":
             cid = el.attrib.get(f"{W}id", "").strip()
@@ -238,7 +237,7 @@ def parse_paragraph(
                 else:
                     prev_hl_color = None
                 for cid in active_comments:
-                    comment_anchors.setdefault(cid, []).append(r_text)
+                    comment_ranges.setdefault(cid, [start, cursor])[1] = cursor
             return
         for child in el:
             _walk(child)
@@ -249,32 +248,40 @@ def parse_paragraph(
     full_text = raw_full.strip()
     lead_ws = len(raw_full) - len(raw_full.lstrip())
 
+    def trimmed_span(start: int, end: int) -> list[int]:
+        raw = raw_full[start:end]
+        left = max(0, start + len(raw) - len(raw.lstrip()) - lead_ws)
+        return [left, left + len(raw.strip())]
+
     cleaned_highlights: list[dict[str, Any]] = []
     for h in highlights:
         stripped = h["text"].strip()
         if not stripped:
             continue
+        start, end = trimmed_span(h["start"], h["end"])
         cleaned_highlights.append(
             {
                 "color": h["color"],
                 "is_yellow": h["color"].lower().startswith("yellow")
                 or h["color"].lower() in YELLOW_HIGHLIGHT_VALS,
                 "text": stripped,
-                "start": max(0, h["start"] - lead_ws),
-                "end": max(0, h["end"] - lead_ws),
+                "start": start,
+                "end": end,
             }
         )
 
     attached_comments: list[dict[str, Any]] = []
     for cid in sorted(referenced_cids, key=lambda x: (int(x) if x.isdigit() else 999999, x)):
         c_info = comments_map.get(cid, {"comment_id": cid, "author": "", "date": "", "text": ""})
+        start, end = trimmed_span(*comment_ranges.get(cid, [0, 0]))
         attached_comments.append(
             {
                 "comment_id": cid,
                 "author": c_info["author"],
                 "date": c_info["date"],
                 "text": c_info["text"],
-                "anchored_text": "".join(comment_anchors.get(cid, [])).strip(),
+                "anchored_text": full_text[start:end],
+                "span": [start, end] if start < end else None,
             }
         )
 
@@ -610,13 +617,41 @@ def extract_candidates(
         # Remove group_cid from per-ID loop if already registered as a group
         non_group_ids = [cid for cid in ids_in_para if cid != group_cid]
 
+        # Adjacent selections can be one continuous yellow run. Split only if
+        # distinct numbered Word ranges partition it exactly, with no guesswork.
+        if not group_cid and len(non_group_ids) > 1:
+            pieces = []
+            for h in yellow_hls:
+                parts = sorted(
+                    (start, end, cid) for cid in non_group_ids
+                    for cm in id_to_comments.get(cid, []) if cm["span"]
+                    for start, end in [cm["span"]]
+                    if start < h["end"] and h["start"] < end
+                )
+                if (len(parts) >= 2 and len({pid for _, _, pid in parts}) == len(parts)
+                        and parts[0][0] == h["start"] and parts[-1][1] == h["end"]
+                        and all(left[1] == right[0] for left, right in zip(parts, parts[1:]))):
+                    pieces.extend(dict(h, start=lo, end=hi, text=txt[lo:hi]) for lo, hi, _ in parts)
+                else:
+                    pieces.append(h)
+            yellow_hls = pieces
+
         if non_group_ids:
             for cid in non_group_ids:
+                ranges = [cm["span"] for cm in id_to_comments.get(cid, []) if cm["span"]]
+                positioned = [
+                    h for h in yellow_hls
+                    if any(start < h["end"] and h["start"] < end for start, end in ranges)
+                ]
                 # Associate highlights: if only 1 candidate in paragraph, all yellow highlights belong to it;
                 # if multiple, match by comment anchor or proximity in text.
                 if len(non_group_ids) == 1 and group_cid is None:
                     cid_yellow = [h["text"] for h in yellow_hls]
                     cid_comments = p["comments"]
+                elif positioned:
+                    # The same wording may occur twice; only its own Word range identifies it.
+                    cid_yellow = [h["text"] for h in positioned]
+                    cid_comments = id_to_comments[cid]
                 else:
                     anchors = id_to_anchors.get(cid, [])
                     cid_comments = id_to_comments.get(cid, [])
@@ -670,6 +705,7 @@ def extract_candidates(
                     "paragraph_text": txt,
                     "paragraph_sha256": p["sha256"],
                     "yellow_highlights": cid_yellow,
+                    "highlight_spans": [[h["start"], h["end"]] for h in positioned],
                     "all_highlights": p["highlights"],
                     "comments": cid_comments,
                     "matched_comments_full": [
@@ -852,6 +888,8 @@ def render_summary(data: dict[str, Any]) -> str:
             lines.append(f"  [Next Paragraph] {next_p}")
         if c["yellow_highlights"]:
             lines.append(f"  [Yellow Highlights] {' || '.join(c['yellow_highlights'])}")
+        if c.get("highlight_spans"):
+            lines.append(f"  [Target spans] {c['highlight_spans']}")
         if c["is_grouped"] and c["group_info"]:
             gi = c["group_info"]
             lines.append(
@@ -863,6 +901,10 @@ def render_summary(data: dict[str, Any]) -> str:
         if c["comments"]:
             for cm in c["comments"]:
                 anchor = f" (on: {cm['anchored_text']})" if cm["anchored_text"] else ""
+                if cm.get("span"):
+                    anchor += f" {cm['span']}"
+                elif not cm["anchored_text"]:
+                    anchor += " (no selected text)"
                 lines.append(f"  [Word Comment #{cm['comment_id']} {cm['author']}]{anchor}: {cm['text']}")
         if c["table_notes"]:
             lines.append(f"  [Table Notes] {' ; '.join(c['table_notes'])}")

@@ -111,6 +111,7 @@ def build_result_payload(
             "section_heading": c.get("section_heading", ""),
             "is_grouped": c.get("is_grouped", False),
             "yellow_highlights": c.get("yellow_highlights", []),
+            "highlight_spans": c.get("highlight_spans", []),
             "comment_count": len(c.get("comments") or []),
             "paragraph_sha256": c.get("paragraph_sha256", ""),
         }
