@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="500" viewBox="0 0 1200 500" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="500" viewBox="0 0 1200 500" font-family="'FangSong_GB2312', '仿宋_GB2312', 'FangSong', 'STFangsong', 'Georgia', 'Times New Roman', serif">
   <title>W03 architecture — From manuscript to audited judgment</title>
   <desc>The extractor ranks highlighted group anchors and indexes manuscript context. Drafting checks evidentiary support before applying the Removal Test. The audit verifies each quote against its paragraph locator and returns hard errors for revision before JSON and Markdown are written.</desc>
   <defs>

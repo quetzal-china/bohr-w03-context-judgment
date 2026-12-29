@@ -29,7 +29,7 @@
 ---
 
 > **Bohrium AI Product Challenge (Dec 2026) — W03 赛道领奖台实测战绩**
-> 2026-12-10 榜单记录 **`#3 / 14`**，已提交版本最高 **`74.67`**（已用 `4/5` 次）。本地版本的 `skill/` 包含 **7 个纯 UTF-8 文本文件**，仅用 Python 标准库，**`25 / 25` pytest 通过**。
+> 2026-12-10 榜单记录 **`#3 / 14`**，已提交版本最高 **`74.67`**（已用 `4/5` 次）。本地版本的 `skill/` 包含 **7 个纯 UTF-8 文本文件（102.6 KB）**，仅用 Python 标准库，**`26 / 26` pytest 通过**。
 
 <a id="highlights"></a>
 ## ✨ 核心亮点：把“表层 AI 特征”与“真正的编辑问题”精准解耦
@@ -175,16 +175,14 @@ PYTHONDONTWRITEBYTECODE=1 python3 skill/scripts/write_w03_outputs.py \
 
 | 验证项 | 命令 | 实测结果 |
 | :--- | :--- | :--- |
-| **端到端与负面拦截单测** | `PYTHONDONTWRITEBYTECODE=1 python -m pytest -v` | **`25 / 25 PASSED`**，含 `sys.modules["docx"]=None` 和 `cv2=None` 的标准库隔离测试 |
-| **Harbor 打包与 AST 检查** | `PYTHONDONTWRITEBYTECODE=1 python tools/pack_check.py` | **`PASS`**（7 个 UTF-8 文件、纯标准库、零 `__pycache__`） |
+| **端到端与负面拦截单测** | `PYTHONDONTWRITEBYTECODE=1 python -m pytest -v` | **`26 / 26 PASSED`**，含 `sys.modules["docx"]=None` 和 `cv2=None` 的标准库隔离测试 |
+| **Harbor 打包与 AST 检查** | `PYTHONDONTWRITEBYTECODE=1 python tools/pack_check.py` | **`PASS`**（7 个 UTF-8 文件、102.6 KB、纯标准库、零 `__pycache__`） |
 | **30 秒现场演示** | `PYTHONDONTWRITEBYTECODE=1 python examples/demo.py` | **Exit `0`**（第一阶段拦截 8 项硬错误，第二阶段 4/4 通过） |
 
 ### 4. 诚实的已知限制（Known Limitations）
 - 确定性提取脚本依赖 `.docx` 中的标准黄色高亮（`w:highlight` / 黄色系 `w:shd`）、原生批注（`word/comments.xml`）或表格编号；若原稿采用图片截图或非标准文本框承载标注，需人工复核并诚实记录至 `uncertainties`。
 - 若输入声明的分组在原稿抽取和判别结果中均缺失，输出自动注明组 ID 和缺项影响。有其他判别时标为“部分完成”，没有判别时标为“无法判断”。
 - 语义层面的最终二元判断质量仍依赖执行模型结合 `body_paragraphs` 的跨节阅读理解能力；确定性审计门控负责守住结构、二元结论、分组完整性、引文定位真实性与禁改写红线，不能替代学科语境判断。
-
----
 
 ---
 
