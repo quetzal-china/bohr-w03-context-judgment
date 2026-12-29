@@ -9,27 +9,30 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Bohrium_Live-%233%20%2F%2014%20(Podium)%20%C2%B7%2074.67-16a34a?style=flat-square&logo=github" alt="Bohrium Rank #3 / 14 · 74.67" />
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
-  <img src="https://img.shields.io/badge/Dependencies-Pure%20Stdlib%20(Zero%20docx%2Fcv2)-0ea5e9?style=flat-square" alt="Pure Python Stdlib" />
-  <img src="https://img.shields.io/badge/Pytest-26%2F26%20Passed-22c55e?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 26/26 Passed" />
-  <img src="https://img.shields.io/badge/Harbor_Pack-PASS%20(7%20files)-6366f1?style=flat-square" alt="Harbor Pack Checked" />
-  <img src="https://img.shields.io/badge/Challenge-Bohrium%20Dec%202026%20Open%20Submission-f59e0b?style=flat-square" alt="Bohrium Challenge Submission" />
+  <img src="https://img.shields.io/badge/Bohrium_W03-Best%2074.67%20pts%20%C2%B7%205%2F5%20Submitted-2B5E4E?style=flat-square&labelColor=141413" alt="Bohrium W03 Best 74.67 pts · 5/5 Submitted" />
+  <img src="https://img.shields.io/badge/Python-3.10%2B%20Pure%20Stdlib-55524C?style=flat-square&labelColor=141413" alt="Python 3.10+ Pure Stdlib" />
+  <img src="https://img.shields.io/badge/Pytest-26%2F26%20Passed-2B5E4E?style=flat-square&labelColor=141413" alt="Pytest 26/26 Passed" />
+  <img src="https://img.shields.io/badge/Harbor_Pack-7%20UTF--8%20Files%20%C2%B7%20102.6%20KiB-C85D3E?style=flat-square&labelColor=141413" alt="Harbor Pack Checked" />
 </p>
 
 <p align="center">
-  <a href="#highlights">✨ 核心亮点</a> ·
-  <a href="#before-after">🔍 效果对比</a> ·
-  <a href="#architecture">🏗️ 系统架构</a> ·
-  <a href="#quickstart">⚡ 30秒快速演示</a> ·
-  <a href="#benchmarks">📊 真实评测与验证</a> ·
-  <a href="#structure">📁 仓库结构</a>
+  <a href="#highlights">核心亮点</a> ·
+  <a href="#before-after">效果对比</a> ·
+  <a href="#architecture">系统架构</a> ·
+  <a href="#quickstart">30秒快速演示</a> ·
+  <a href="#benchmarks">真实评测与验证</a> ·
+  <a href="#structure">仓库结构</a>
 </p>
+
+```bash
+# 1-line offline demo (pure Python 3.10+ stdlib, zero external dependencies)
+python -B examples/demo.py
+```
 
 ---
 
-> **Bohrium AI Product Challenge (Dec 2026) — W03 赛道领奖台实测战绩**
-> 2026-12-10 榜单记录 **`#3 / 14`**，已提交版本最高 **`74.67`**（已用 `4/5` 次）。本地版本的 `skill/` 包含 **7 个纯 UTF-8 文本文件（102.6 KB）**，仅用 Python 标准库，**`26 / 26` pytest 通过**。
+> **Bohrium AI Product Challenge (Dec 2026) — W03 赛道实测战绩**
+> 历史最高 **`74.67`** 分（12-10 榜单 `#3 / 14`，12-28 全量结算 `#5 / 52`，`5/5` 已满额收官）。本地 `skill/` 包含 **7 个纯 UTF-8 文本文件（102.6 KiB）**，100% Python 标准库零第三方依赖，本地 **`26 / 26`** 项 pytest 全部通过。
 
 <a id="highlights"></a>
 ## ✨ 核心亮点：把“表层 AI 特征”与“真正的编辑问题”精准解耦
@@ -158,9 +161,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 skill/scripts/write_w03_outputs.py \
 
 | 指标 | 实测结果 | 说明 |
 | :--- | :--- | :--- |
-| **Live Rank** | **`#3 / 14`** | W03 赛道领奖台（Podium） |
-| **Live Score** | **`74.67`** | 纯标准库确定性解析与审计闭环实测成绩 |
-| **Quota Used** | **`4 / 5`** | 通过 `v1 → v2 → v3 → v4` 四次定向升级达成 |
+| **Best Score** | **`74.67`** | 纯标准库确定性解析与审计闭环历史最高分 |
+| **Leaderboard Rank** | **`#5 / 52`** | 2026-12-28 全量榜单排名（2026-12-10 阶段快照 `#3 / 14`） |
+| **Quota Used** | **`5 / 5`** | 已满额收官（最终第 5 轮 `revision2` 得分 `73.33`，保留最高 `74.67`） |
 
 ### 2. 版本演进轨迹（对应真实 Git 提交）
 
@@ -176,7 +179,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 skill/scripts/write_w03_outputs.py \
 | 验证项 | 命令 | 实测结果 |
 | :--- | :--- | :--- |
 | **端到端与负面拦截单测** | `PYTHONDONTWRITEBYTECODE=1 python -m pytest -v` | **`26 / 26 PASSED`**，含 `sys.modules["docx"]=None` 和 `cv2=None` 的标准库隔离测试 |
-| **Harbor 打包与 AST 检查** | `PYTHONDONTWRITEBYTECODE=1 python tools/pack_check.py` | **`PASS`**（7 个 UTF-8 文件、102.6 KB、纯标准库、零 `__pycache__`） |
+| **Harbor 打包与 AST 检查** | `PYTHONDONTWRITEBYTECODE=1 python tools/pack_check.py` | **`PASS`**（7 个 UTF-8 文件、102.6 KiB、纯标准库、零 `__pycache__`） |
 | **30 秒现场演示** | `PYTHONDONTWRITEBYTECODE=1 python examples/demo.py` | **Exit `0`**（第一阶段拦截 8 项硬错误，第二阶段 4/4 通过） |
 
 ### 4. 诚实的已知限制（Known Limitations）

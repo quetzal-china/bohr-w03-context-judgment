@@ -1,67 +1,69 @@
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="500" viewBox="0 0 1200 500" font-family="'FangSong_GB2312', '仿宋_GB2312', 'FangSong', 'STFangsong', 'Georgia', 'Times New Roman', serif">
-  <title>W03 architecture — From manuscript to audited judgment</title>
-  <desc>The extractor ranks highlighted group anchors and indexes manuscript context. Drafting checks evidentiary support before applying the Removal Test. The audit verifies each quote against its paragraph locator and returns hard errors for revision before JSON and Markdown are written.</desc>
-  <defs>
-    <marker id="w03a-forward" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M0 0l8 4-8 4z" fill="#80602C"/>
-    </marker>
-    <marker id="w03a-return" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M0 0l8 4-8 4z" fill="#A05444"/>
-    </marker>
-  </defs>
-  <rect x=".5" y=".5" width="1199" height="499" rx="16" fill="#FAFBFC" stroke="#E2E8F0"/>
-  <rect x="48" y="39" width="25" height="3" rx="1.5" fill="#AB7833"/>
-  <text x="83" y="46" fill="#7B531D" font-size="13" font-weight="700" letter-spacing="1.4">W03 / SYSTEM ARCHITECTURE</text>
-  <text x="48" y="94" fill="#142235" font-size="36" font-weight="700" letter-spacing="-.8">From manuscript to audited judgment</text>
-  <text x="48" y="124" fill="#43556E" font-size="17">Full Word context informs each verdict. The audit checks whether its evidence can be traced.</text>
-  <path d="M48 146h1104" stroke="#DCE4EC"/>
-  <g fill="#FFFFFF" stroke="#D7E0E9">
-    <rect x="48" y="166" width="340" height="165" rx="12"/>
-    <rect x="430" y="166" width="340" height="165" rx="12" fill="#FFF9ED" stroke="#E8D6B4"/>
-    <rect x="812" y="166" width="340" height="165" rx="12"/>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="380" viewBox="0 0 1200 380" role="img" aria-labelledby="architecture-title architecture-desc">
+  <title id="architecture-title">Bohr W03 · Four-stage pure-stdlib parsing, rubric and audit pipeline</title>
+  <desc id="architecture-desc">The pipeline extracts ranked candidate groups from OpenXML, judges evidentiary support and removal effects, audits each judgment and quote locator, and delivers contract JSON and Markdown. The writer refuses success when the audit fails. All 26 tests passed with docx and cv2 disabled.</desc>
+  <style type="text/css">
+    .serif {font-family:Georgia,'Source Han Serif SC','Noto Serif CJK SC',FangSong_GB2312,STFangsong,'Songti SC','Times New Roman',serif}
+    .mono {font-family:'JetBrains Mono','SF Mono',Consolas,'Liberation Mono',ui-monospace,monospace}
+    .ink {fill:#141413}
+    .body {fill:#55524C}
+    .muted {fill:#7A756B}
+    .clay {fill:#C85D3E}
+    .pine {fill:#2B5E4E}
+    .card {fill:#FFFFFF;stroke:#E3DED3;stroke-width:1.1}
+    .rule {fill:none;stroke:#E4DFD4;stroke-width:1.1}
+  </style>
+
+  <rect x="1" y="1" width="1198" height="378" rx="16" fill="#FAF9F6" stroke="#DED9CE" stroke-width="1.2"/>
+  <text x="48" y="54" class="mono clay" font-size="11" font-weight="700" letter-spacing="1.35">W03 / DETERMINISTIC CLOSED LOOP</text>
+  <text x="48" y="100" class="serif ink" font-size="35" font-weight="700" letter-spacing="-0.75">Four-Stage Pure-Stdlib Parsing, Rubric &amp; Audit Pipeline</text>
+
+  <g fill="#7A756B">
+    <path d="M306 207H324M588 207H606M870 207H888" fill="none" stroke="#7A756B" stroke-width="1.2"/>
+    <path d="M330 207L324 204V210Z M612 207L606 204V210Z M894 207L888 204V210Z"/>
   </g>
-  <g fill="#F2E3C9">
-    <rect x="68" y="182" width="30" height="26" rx="6"/><rect x="450" y="182" width="30" height="26" rx="6"/>
-    <rect x="832" y="182" width="30" height="26" rx="6"/>
+
+  <g transform="translate(48 124)">
+    <rect width="258" height="164" rx="9" class="card"/>
+    <text x="16" y="25" class="mono clay" font-size="11" font-weight="700" letter-spacing="1.2">01 EXTRACT</text>
+    <text x="16" y="49" class="mono ink" font-size="11.5" font-weight="700">extract_candidates.py</text>
+    <path d="M16 61H242" class="rule"/>
+    <text x="16" y="84" class="serif body" font-size="14">OpenXML zipfile + ElementTree<tspan x="16" y="105">4-tier ranked group anchor</tspan><tspan x="16" y="126">Indexed body_paragraphs</tspan><tspan x="16" y="147">&amp; SHA-256</tspan></text>
   </g>
-  <g fill="#704C1D" font-size="12" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">
-    <text x="83" y="200">01</text><text x="465" y="200">02</text><text x="847" y="200">03</text>
+
+  <g transform="translate(330 124)">
+    <rect width="258" height="164" rx="9" class="card"/>
+    <text x="16" y="25" class="mono clay" font-size="11" font-weight="700" letter-spacing="1.2">02 JUDGE</text>
+    <text x="16" y="49" class="mono ink" font-size="11.5" font-weight="700">CONTEXT_JUDGMENT_RUBRIC.md</text>
+    <path d="M16 61H242" class="rule"/>
+    <path d="M22 92V97M22 113V118" stroke="#DDD7CA" stroke-width="1.1"/>
+    <circle cx="22" cy="80" r="2.4" fill="#C85D3E"/>
+    <circle cx="22" cy="101" r="2.4" fill="#7A756B"/>
+    <circle cx="22" cy="122" r="2.4" fill="#2B5E4E"/>
+    <text x="34" y="84" class="serif body" font-size="14">Branch A · Evidentiary Check<tspan x="34" y="105">Branch B · Removal Test</tspan><tspan x="34" y="126">5 academic boundary protections</tspan></text>
   </g>
-  <g fill="#142235" font-size="18" font-weight="700">
-    <text x="109" y="201">Extract &amp; rank anchors</text>
-    <text x="491" y="201">Judge in context</text>
-    <text x="873" y="201">Verify &amp; audit</text>
+
+  <g transform="translate(612 124)">
+    <rect width="258" height="164" rx="9" class="card"/>
+    <text x="16" y="25" class="mono clay" font-size="11" font-weight="700" letter-spacing="1.2">03 AUDIT</text>
+    <text x="16" y="49" class="mono ink" font-size="11.5" font-weight="700">verify_judgments.py</text>
+    <path d="M16 61H242" class="rule"/>
+    <text x="16" y="81" class="serif body" font-size="14">7 hard blocks including binary<tspan x="16" y="98">verdict, 1:1 IDs, no rewrite draft</tspan><tspan x="16" y="115">and no split group</tspan><tspan x="16" y="136">Per-quote locator check</tspan><tspan x="16" y="153" fill="#9B6A26">6-char boundary advisory</tspan></text>
   </g>
-  <g fill="#7B531D" font-size="13" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">
-    <text x="68" y="232">extract_candidates.py</text>
-    <text x="450" y="232">judgments_draft.json</text>
-    <text x="832" y="232">verify_judgments.py</text>
+
+  <g transform="translate(894 124)">
+    <rect width="258" height="164" rx="9" class="card"/>
+    <text x="16" y="25" class="mono clay" font-size="11" font-weight="700" letter-spacing="1.2">04 DELIVER</text>
+    <text x="16" y="49" class="mono ink" font-size="11.5" font-weight="700">write_w03_outputs.py</text>
+    <path d="M16 61H242" class="rule"/>
+    <text x="16" y="84" class="serif body" font-size="14">Contract JSON<tspan x="16" y="105" class="mono" font-size="11.5">allow_nan=False</tspan><tspan x="16" y="126">Markdown judgment table</tspan><tspan x="16" y="147">Refuses status='成功' if audit fails</tspan></text>
   </g>
-  <path d="M68 247h300m82 0h300m82 0h300" stroke="#DCE4EC"/>
-  <g fill="#43556E" font-size="14">
-    <text x="68" y="272">DOCX + input.json → paragraph index</text>
-    <text x="68" y="292">Highlights, comments and author locks</text>
-    <text x="68" y="312">Ranked matching for candidate groups</text>
-    <text x="450" y="272">Pre-Removal Evidentiary Support Check</text>
-    <text x="450" y="292">Removal Test for the highlight itself</text>
-    <text x="450" y="312">One binary verdict per candidate or group</text>
-    <text x="832" y="272">Per-quote paragraph locator verification</text>
-    <text x="832" y="292">One entry per ID and six judgment fields</text>
-    <text x="832" y="312">Blocks split groups and rewritten prose</text>
-  </g>
-  <g fill="none" stroke="#80602C" stroke-width="1.5" marker-end="url(#w03a-forward)">
-    <path d="M389 246h35"/><path d="M771 246h35"/><path d="M1090 332v47"/>
-  </g>
-  <path d="M958 332v35H600v-31" fill="none" stroke="#A05444" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#w03a-return)"/>
-  <text x="776" y="360" text-anchor="middle" fill="#873F31" font-size="12" font-weight="600">Hard errors → revise draft</text>
-  <text x="1077" y="361" text-anchor="end" fill="#705324" font-size="12" font-weight="600">Audit passed</text>
-  <rect x="48" y="382" width="1104" height="50" rx="10" fill="#FFFFFF" stroke="#D7E0E9"/>
-  <rect x="68" y="394" width="30" height="26" rx="6" fill="#F2E3C9"/>
-  <text x="83" y="412" text-anchor="middle" fill="#704C1D" font-size="12" font-weight="700" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">04</text>
-  <text x="109" y="413" fill="#142235" font-size="16" font-weight="700">Write audited outputs</text>
-  <text x="334" y="412" fill="#7B531D" font-size="13" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">write_w03_outputs.py</text>
-  <text x="1132" y="412" text-anchor="end" fill="#43556E" font-size="13" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">result.json · judgment_report.md</text>
-  <path d="M48 450h1104" stroke="#DCE4EC"/>
-  <text x="48" y="474" fill="#7B531D" font-size="12" font-weight="700" letter-spacing="1.1">RESULT CONTRACT</text>
-  <text x="220" y="474" fill="#43556E" font-size="13" font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">case_id · result · evidence · status · uncertainties</text>
+
+  <path d="M741 288V309H459V294" fill="none" stroke="#C85D3E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="4 3"/>
+  <path d="M459 288L456 294H462Z" fill="#C85D3E"/>
+  <rect x="539" y="299" width="122" height="18" rx="4" fill="#FAF9F6"/>
+  <text x="600" y="312" class="mono muted" font-size="10" text-anchor="middle">Audit feedback</text>
+
+  <rect x="48" y="326" width="1104" height="34" rx="7" fill="#EEF5F1" stroke="#C1D8CD" stroke-width="1.1"/>
+  <path d="M65 343L68 346L74 339" fill="none" stroke="#2B5E4E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="86" y="347" class="mono pine" font-size="11.5">100% Pure Python Stdlib verified under sys.modules['docx']=None &amp; cv2=None · 26/26 pytest passed</text>
 </svg>
