@@ -12,16 +12,16 @@ description: Contextual editing judgment for script-flagged AI-like expressions 
 ## 零扣分硬红线
 1. **严格二元判定**：`verdict` 仅允许 `"应修改"` 或 `"应保留"`，严禁第三种模糊结论。
 2. **先查证据支撑，再做删词失真测试**：
-   - **分支 A（证据超界优先判修改）**：先核对高亮主张是否超出原文所引用的观察结果、样本数据或局限性（如从观察性/相关性研究过度推出强指令性管理处方或因果飞跃）。即使该高亮词带有实质含义，只要超出证据/局限支撑范围，即判 **`"应修改"`**，并在 `handling_direction` 中指明超界推论/处方及**必须保留的原始观察、数据或局限边界**。
-   - **分支 B（删词失真测试，防导语“继承保护”）**：若高亮内容未超界，再只评估**高亮词本身**——若只删掉高亮词（如 `值得注意的是，`、`需要指出的是，`、`综上所述，`）而完整保留后续定义/边界/步骤正文时零信息损失，必须判 **`"应修改"`**（只删导语、保留后续边界）。
-3. **仅保护高亮词本身承担的实质功能**：只有当**高亮词本身**未超界且承担以下五类功能之一时，才判 `"应保留"`：① 概念/术语定义；② 证据或推论边界（样本/条件/否定/不确定性）；③ 方法/实验步骤顺序（含测量互证）；④ 长段必要结构导航（含合理段内枚举如 `其一…其五`、`第一…第六`）；⑤ 作者批注/锁定范围明确要求保留的表述。
+   - **高亮本身提出主张**：对照原文结果与局限，若把相关写成因果，或把局部观察推成普遍处方，判 **`"应修改"`**。只收紧超界部分，点名保留的观察和证据边界。
+   - **局部删词**：只在脑中删去高亮部分，保留其余正文。若删后结论、范围、逻辑及导航均完整，高亮属于可删包装，判 **`"应修改"`**。例如高亮仅为“值得注意的是”，只清理导语，明确保留其后适用人群；高亮本身限制适用人群时，保护该限制。
+3. **保护高亮承担的功能与作者锁定内容**：若删后失去定义、条件、否定、证据强度、测量互证、方法顺序或必要导航，判 `"应保留"`，指出具体损失。遇到作者锁定，先查清锁定的是高亮本身还是相邻正文；同一高亮同时含可删成分和受保护成分时，若判修改，必须指明可清理的最小片段及完整保留的内容。
 4. **分组候选整体判一次**：`input.json` 中 `candidate_groups` 指定的同段多高亮归并为唯一编号输出一次，结合组内整体语义判断，绝不拆分子编号或重复输出。
 5. **严禁改写原文 + 实质六要素 + 统一外层字段**：`handling_direction` 绝不附带完整改写稿；六要素严禁空值或敷衍占位符（`见原文`/`同上`/`略`/`无`/`N/A`/`TBD`）；最终 JSON 必备 `case_id`、`result`、`evidence`、`status`、`uncertainties`。
 
 ## 执行流程（5 步闭环）
 
 ### Step 0：必读输入与任务契约（强制先执行）
-定位并读取当前案例的 `input.json`（及若存在的 `case.json`、`resources.yaml`）与 `common/task-instruction.txt`、`common/output-requirements.md`、`task.md`，确认 `case_id`、`.docx` 路径、预期 `sha256`、`candidate_groups`（含 `reference_boundary`）。若关键材料缺失，按异常处理诚实报告，绝不编造。
+读取当前案例的 `input.json` 与其指向的 `common_task`、`common_output`，相对路径从 `input.json` 所在目录解析。确认 `case_id`、`.docx` 路径、预期 `sha256` 及 `candidate_groups`（含 `reference_boundary`）。作者范围和锁定以 Word 正文、表格及批注为准。
 
 ### Step 1：确定性解析 DOCX、全量段落索引与分组边界
 运行纯标准库提取脚本（输出带编号的 `body_paragraphs` 全量正文索引，按匹配强度排序归并 `candidate_groups`，并输出每条候选的原文段、前/后段全文、黄色高亮、Word 批注全文、顶部作者锁定摘要与 `reference_boundary`）：
@@ -36,11 +36,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 /skills/weekly-skill/scripts/extract_candidate
 
 ### Step 2：语境化判别与起草 `/app/work/judgments_draft.json`
 1. 完整阅读 `/app/work/candidates_summary.txt`，跨节远距回查（结果/讨论/局限/命题/伦理）时直接查阅 `/app/work/candidates_extracted.json` 中的 `body_paragraphs`。
-2. 严格按 [references/CONTEXT_JUDGMENT_RUBRIC.md](references/CONTEXT_JUDGMENT_RUBRIC.md) 逐项判断：
-   - **先查证据支撑**：若高亮主张超出所引观察、数据或局限边界（如超界管理处方/因果飞跃）→ `"应修改"`，点明超界推论并列出必须保留的原始观察/局限；
-   - **再做删词失真测试**：若未超界且仅删高亮词本身零信息损失（如可删导语）→ `"应修改"`，只删导语并保留后续边界；
-   - **实质功能保护**：若高亮词本身承担五类实质学术功能之一 → `"应保留"`，写清保留原因与禁止改动边界；
-   - `traceable_evidence` 须含准确段落定位（如 `paragraph[i]`，跨段可同时引用远距 `paragraph[j]`）+ 原文带引号短摘 + 相关批注/作者要求；每条引文须与所标段落一致。
+2. 按上文逐项判断。组内序数须连同各自引出的内容一起读，说明它们的顺序、区别或衔接作用，再给一个组结论。更多语境示例见 [判别参考](references/CONTEXT_JUDGMENT_RUBRIC.md)。
+   - `traceable_evidence` 优先引用候选所在句、相邻段或任务指定锚点中直接支持判断的原文短摘。每条引文前标自己的 `paragraph[i]`；若结论依赖跨节依据，先指明候选中的主张，再补引相应结果、局限或作者锁定并说明两者关系。
+   - 同段出现相同短语时，按高亮和批注的段内字符范围（从 0 起，含起点、不含终点）核对锁定位置，用相邻原文区别两处。
 3. 将草稿写入 `/app/work/judgments_draft.json`：
 ```json
 {
@@ -67,7 +65,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 /skills/weekly-skill/scripts/verify_judgments.
   --judgments /app/work/judgments_draft.json \
   --out /app/work/audit_report.json
 ```
-若返回码非 0（存在 `hard_errors`），逐条修复后重跑直至 `passed: true`；若出现定位/引文类 `warnings`，对相应段落做一次快速复核修正。
+有 `hard_errors` 时修复并重跑。对锁定边界、分组缺项和引文类 `warnings` 回查原文：确认修改方向完整保留被锁定的信息，按声明的段首锚点和组成员找回漏项，并核对引文出处及其与结论的关系。
 
 ### Step 4：生成最终结构化交付物
 审计通过后，写出符合统一外层字段契约的 `/app/output/result.json`（`allow_nan=False`）及可读 Markdown 判别表：
@@ -80,6 +78,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 /skills/weekly-skill/scripts/write_w03_outputs
   --out-json /app/output/result.json \
   --out-md /app/output/judgment_report.md
 ```
+
+若声明的组仍未找到原文锚点，写出脚本会自动记录组 ID 及其缺项影响。有已完成的判别时标为“部分完成”，没有判别时标为“无法判断”。
 
 ## 异常处理与诚实记录
 - **SHA-256 不匹配或存在未编号黄色高亮**：脚本自动记录到 `uncertainties`，绝不扩项。

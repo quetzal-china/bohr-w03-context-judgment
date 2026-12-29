@@ -1,68 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="340" viewBox="0 0 1200 340" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
-  <title>W03 — Scientific Writing Context Judgment</title>
-  <desc>Bohrium AI Product Challenge, December 2026. W03 placed third of 14 with 74.67 points and passed 17 of 17 tests. The workflow checks evidence before testing whether a highlighted expression can be removed.</desc>
-  <defs>
-    <linearGradient id="w03h-bg" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#0B1220"/><stop offset="1" stop-color="#132038"/>
-    </linearGradient>
-    <pattern id="w03h-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#94A3B8" opacity=".24"/>
-    </pattern>
-    <linearGradient id="w03h-light">
-      <stop stop-color="#F4C575"/><stop offset=".52" stop-color="#F4C575" stop-opacity=".6"/><stop offset="1" stop-color="#F4C575" stop-opacity="0"/>
-    </linearGradient>
-    <marker id="w03h-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">
-      <path d="M1 1l5 3-5 3" fill="none" stroke="#F4C575" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-    </marker>
-  </defs>
-  <rect x=".5" y=".5" width="1199" height="339" rx="16" fill="url(#w03h-bg)" stroke="#2A3A56"/>
-  <rect x="746" y="17" width="437" height="306" rx="12" fill="url(#w03h-dots)"/>
-  <rect x="48" y="12" width="984" height="9" rx="4.5" fill="url(#w03h-light)" opacity=".15"/>
-  <rect x="48" y="15" width="984" height="3" rx="1.5" fill="url(#w03h-light)"/>
-  <text x="48" y="54" fill="#F4C575" font-size="13" font-weight="600" letter-spacing="1.7">W03 / BOHRIUM AI PRODUCT CHALLENGE · DEC 2026</text>
-  <text x="46" y="111" fill="#F8FAFC" font-size="50" font-weight="700" letter-spacing="-1.6">Scientific Writing</text>
-  <text x="46" y="177" fill="#F8FAFC" font-size="50" font-weight="700" letter-spacing="-1.6">Context Judgment</text>
-  <text x="48" y="210" fill="#94A3B8" font-size="18">Evidence and context guide edits to flagged manuscript text.</text>
-  <g fill="#101B2D" stroke="#344660">
-    <rect x="48" y="244" width="174" height="62" rx="13"/>
-    <rect x="234" y="244" width="174" height="62" rx="13"/>
-    <rect x="420" y="244" width="174" height="62" rx="13"/>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">Bohr W03 · Scientific Writing Context Judgment</title>
+  <desc id="hero-desc">Best score 74.67 points, with 26 of 26 pytest tests passed and seven files using the Python standard library. Revise evidentiary overclaims. For supported text, revise when removal loses no information and retain when removal loses a scientific boundary.</desc>
+  <style type="text/css">
+    .serif {font-family:Georgia,'Source Han Serif SC','Noto Serif CJK SC',FangSong_GB2312,STFangsong,'Songti SC','Times New Roman',serif}
+    .mono {font-family:'JetBrains Mono','SF Mono',Consolas,'Liberation Mono',ui-monospace,monospace}
+    .ink {fill:#141413}
+    .body {fill:#55524C}
+    .muted {fill:#7A756B}
+    .clay {fill:#C85D3E}
+    .pine {fill:#2B5E4E}
+    .card {fill:#FFFFFF;stroke:#E3DED3;stroke-width:1.1}
+    .route {fill:none;stroke:#7A756B;stroke-width:1.2;stroke-linejoin:round}
+  </style>
+
+  <rect x="1" y="1" width="1198" height="338" rx="16" fill="#FAF9F6" stroke="#DED9CE" stroke-width="1.2"/>
+  <text x="48" y="56" class="mono clay" font-size="11" font-weight="700" letter-spacing="1.35">BOHR W03 · SCIENTIFIC WRITING CONTEXT JUDGMENT</text>
+  <text x="48" y="109" class="serif ink" font-size="40" font-weight="700" letter-spacing="-0.8">Scientific Writing<tspan x="48" y="152">Context Judgment</tspan></text>
+  <text x="48" y="187" class="serif body" font-size="16.5">Decouple surface AI markers from real editorial flaws<tspan x="48" y="208">via evidentiary checks &amp; removal tests.</tspan></text>
+
+  <g>
+    <rect x="48" y="230" width="198" height="65" rx="8" class="card"/>
+    <rect x="262" y="230" width="198" height="65" rx="8" class="card"/>
+    <rect x="476" y="230" width="214" height="65" rx="8" class="card"/>
+    <g class="serif ink" font-size="22" font-weight="700">
+      <text x="64" y="258">74.67 pts</text>
+      <text x="278" y="258">26 / 26</text>
+      <text x="492" y="258">Pure Stdlib</text>
+    </g>
+    <g class="mono muted" font-size="11">
+      <text x="64" y="279">Best Score (5/5)</text>
+      <text x="278" y="279">Pytest Passed</text>
+      <text x="492" y="279">7 Files · 102.6 KiB</text>
+    </g>
   </g>
-  <g font-family="'JetBrains Mono', ui-monospace, Consolas, monospace">
-    <text x="64" y="272" fill="#F4C575" font-size="21" font-weight="700">#3 / 14</text>
-    <text x="250" y="272" fill="#F8FAFC" font-size="21" font-weight="700">74.67 pts</text>
-    <text x="436" y="272" fill="#F8FAFC" font-size="21" font-weight="700">17/17</text>
-  </g>
-  <g fill="#94A3B8" font-size="12">
-    <text x="64" y="292">Final rank</text><text x="250" y="292">Challenge score</text><text x="436" y="292">Pytest checks passed</text>
-  </g>
-  <path d="M726 45v259" stroke="#344660"/>
-  <text x="770" y="57" fill="#D8E2F1" font-size="12" font-weight="600" letter-spacing="1.5">MANUSCRIPT DECISION PATH</text>
-  <g stroke="#415580">
-    <rect x="782" y="93" width="103" height="150" rx="10" fill="#101727"/>
-    <rect x="770" y="105" width="103" height="150" rx="10" fill="#15233B"/>
-    <path d="M795 133h49M795 145h31M795 187h53M795 199h35M795 226h42" stroke="#647896" stroke-width="2" stroke-linecap="round"/>
-  </g>
-  <rect x="790" y="155" width="62" height="21" rx="4" fill="#F4C575"/>
-  <path d="M799 165h43" stroke="#60441D" stroke-width="2" stroke-linecap="round"/>
-  <g fill="none" stroke="#F4C575" stroke-width="1.5" marker-end="url(#w03h-arrow)">
-    <path d="M873 165h60"/>
-    <path d="M1036 187v16"/>
-    <path d="M1036 141v-20h59"/>
-  </g>
-  <g font-size="13" font-weight="600" text-anchor="middle">
-    <rect x="938" y="142" width="196" height="45" rx="8" fill="#281F18" stroke="#9A7549"/>
-    <text x="1036" y="169" fill="#F8D69E">Evidentiary support check</text>
-    <rect x="938" y="206" width="196" height="40" rx="8" fill="#1B2B46" stroke="#4B6082"/>
-    <text x="1036" y="231" fill="#E2ECF9">Removal Test</text>
-    <rect x="1100" y="107" width="47" height="27" rx="5" fill="#422923" stroke="#92554A"/>
-    <text x="1123.5" y="125" fill="#FFB5A6" font-size="12">Revise</text>
-  </g>
-  <path d="M1036 246v15m-49 0h98m-98 0v9m98-9v9" fill="none" stroke="#697D9C" stroke-width="1.4"/>
-  <g text-anchor="middle" font-size="12" font-weight="600">
-    <rect x="949" y="270" width="76" height="26" rx="6" fill="#422923" stroke="#92554A"/>
-    <text x="987" y="287" fill="#FFB5A6">Revise</text>
-    <rect x="1047" y="270" width="76" height="26" rx="6" fill="#14352E" stroke="#367761"/>
-    <text x="1085" y="287" fill="#A8EFCE">Retain</text>
+
+  <g>
+    <rect x="726" y="44" width="426" height="252" rx="12" class="card"/>
+    <text x="744" y="70" class="mono ink" font-size="11" font-weight="700" letter-spacing="1.08">MANUSCRIPT DECISION PATH</text>
+    <path d="M744 82H1134" stroke="#E4DFD4" stroke-width="1.1"/>
+
+    <path d="M749 92H775L786 103V134H749Z" fill="#FAF9F6" stroke="#DDD7CA" stroke-width="1.2"/>
+    <path d="M775 92V103H786M755 102H770M755 125H777" fill="none" stroke="#DDD7CA" stroke-width="1.1"/>
+    <rect x="754" y="110" width="25" height="8" rx="2" fill="#FAF3E6" stroke="#E4CFA9"/>
+    <path d="M757 114H776" stroke="#9B6A26" stroke-width="1.1"/>
+    <path d="M787 113H800" class="route"/>
+    <path d="M806 113L800 110V116Z" fill="#7A756B"/>
+
+    <path d="M969 134V145H814V168M1008 134V168M1020 208V219H965V243M1020 219H1076V243" class="route"/>
+    <path d="M811 168H817L814 174Z M1005 168H1011L1008 174Z M962 243H968L965 249Z M1073 243H1079L1076 249Z" fill="#7A756B"/>
+
+    <rect x="806" y="92" width="328" height="42" rx="6" fill="#FBF0EC" stroke="#E8C4B6" stroke-width="1.1"/>
+    <text x="821" y="117" class="mono clay" font-size="10" font-weight="700">STEP A</text>
+    <text x="874" y="117" class="serif ink" font-size="15" font-weight="700">Pre-Removal Evidentiary Check</text>
+
+    <g class="mono muted" font-size="10">
+      <text x="825" y="161">Overclaim</text>
+      <text x="1019" y="157">Supported</text>
+      <text x="958" y="236" text-anchor="end">Zero info loss</text>
+      <text x="1134" y="236" text-anchor="end">Boundary lost</text>
+    </g>
+
+    <rect x="744" y="174" width="140" height="34" rx="6" fill="#FBF0EC" stroke="#E8C4B6" stroke-width="1.1"/>
+    <rect x="906" y="174" width="228" height="34" rx="6" fill="#F3F0E8" stroke="#DDD7CA" stroke-width="1.1"/>
+    <rect x="908" y="249" width="114" height="30" rx="6" fill="#FBF0EC" stroke="#E8C4B6" stroke-width="1.1"/>
+    <rect x="1028" y="249" width="96" height="30" rx="6" fill="#EEF5F1" stroke="#C1D8CD" stroke-width="1.1"/>
+
+    <text x="921" y="195" class="mono muted" font-size="10" font-weight="700">STEP B</text>
+    <text x="974" y="195" class="serif ink" font-size="14" font-weight="700">Removal Test</text>
+    <g class="serif" font-size="12" font-weight="700" text-anchor="middle">
+      <text x="814" y="195" class="clay">Revise (应修改)</text>
+      <text x="965" y="268" class="clay">Revise (应修改)</text>
+      <text x="1076" y="268" class="pine">Retain (应保留)</text>
+    </g>
   </g>
 </svg>
